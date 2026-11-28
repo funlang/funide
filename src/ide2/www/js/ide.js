@@ -89,9 +89,11 @@ end fun;
     s.className = 'state ' + st;
     var paused = st === 'paused';
     var live = st === 'running' || st === 'paused' || st === 'stopping';
-    el('run').disabled = live;
+    var runBtn = el('run');
+    runBtn.disabled = live && !paused;
+    runBtn.title = paused ? 'Continue (F5)' : 'Run (F5)';
+    runBtn.setAttribute('aria-label', paused ? 'Continue' : 'Run');
     el('stop').disabled = !live;
-    el('continue').disabled = !paused;
     el('into').disabled = !paused;
     el('over').disabled = !paused;
     el('out').disabled = !paused;
@@ -332,6 +334,11 @@ end fun;
     message('stopping...');
   }
 
+  function runOrContinue() {
+    if (IDE.state === 'paused') command('continue');
+    else run();
+  }
+
   function evaluate() {
     var text = (el('evalinput').value || '').trim();
     if (!text || IDE.state !== 'paused') return;
@@ -383,9 +390,8 @@ end fun;
   }
 
   function bindUI() {
-    el('run').onclick = run;
+    el('run').onclick = runOrContinue;
     el('stop').onclick = stop;
-    el('continue').onclick = function () { command('continue'); };
     el('into').onclick = function () { command('into'); };
     el('over').onclick = function () { command('over'); };
     el('out').onclick = function () { command('out'); };
@@ -410,8 +416,7 @@ end fun;
       if (e.key === 'F5') {
         e.preventDefault();
         if (e.shiftKey) stop();
-        else if (IDE.state === 'paused') command('continue');
-        else run();
+        else runOrContinue();
       } else if (e.key === 'F10') {
         e.preventDefault(); if (IDE.state === 'paused') command('over');
       } else if (e.key === 'F11') {
