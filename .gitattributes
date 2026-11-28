@@ -16,6 +16,16 @@
 # Batch scripts
 *.bat   text eol=crlf
 
+# Language statistics
+# Fun has no github/linguist entry, and `*.fun` is already one of Standard ML's
+# suffixes there, so GitHub reports the scripts as "Standard ML" and highlights
+# them as SML. Fun's syntax is Ada-derived (`if ... then ... elsif ... end if`,
+# `case ... is ... end case`, `loop ... end loop`, `fun ... end fun`, `:=`,
+# `;`-terminated statements), so label the scripts as Ada until Fun itself is
+# registered with linguist. This matches the sibling `fun` and `fun-ui` repos
+# and only steers the language bar and the web highlighter.
+*.fun   linguist-language=Ada
+
 # Explicitly binary (never touch)
 *.exe   binary
 *.dll   binary
