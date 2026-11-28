@@ -12,24 +12,61 @@
 </head>
 <body>
   <header class="toolbar">
-    <div class="brand">Fun <span>IDE2</span></div>
-
     <label class="pathfield">
-      <span>File</span>
-      <input id="path" type="text" spellcheck="false" value="src/ide2/demo.fun">
+      <input id="path" type="text" spellcheck="false" value="src/ide2/demo.fun"
+             placeholder="File path" title="File path" aria-label="File path">
     </label>
 
-    <button id="run" class="primary" title="Run (F5)">Run</button>
-    <button id="stop" title="Stop (Shift+F5)">Stop</button>
+    <button id="run" class="icon primary" title="Run (F5)" aria-label="Run">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>
+    </button>
+    <button id="stop" class="icon" title="Stop (Shift+F5)" aria-label="Stop">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor"/></svg>
+    </button>
     <span class="divider"></span>
-    <button id="continue" title="Continue (F5 while paused)">Continue</button>
-    <button id="into" title="Step Into (F11)">Step In</button>
-    <button id="over" title="Step Over (F10)">Step Over</button>
-    <button id="out" title="Step Out (Shift+F11)">Step Out</button>
+    <button id="continue" class="icon" title="Continue (F5 while paused)" aria-label="Continue">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 5v14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M11 5l9 7-9 7z" fill="currentColor"/>
+      </svg>
+    </button>
+    <button id="into" class="icon" title="Step Into (F11)" aria-label="Step Into">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M7 9l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="19" r="2" fill="currentColor"/>
+      </svg>
+    </button>
+    <button id="over" class="icon" title="Step Over (F10)" aria-label="Step Over">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 16c0-6 3.6-9 9-9h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M15 3l5 4-5 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="9" cy="19" r="2" fill="currentColor"/>
+      </svg>
+    </button>
+    <button id="out" class="icon" title="Step Out (Shift+F11)" aria-label="Step Out">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 18V6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M7 11l5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <circle cx="12" cy="21" r="2" fill="currentColor"/>
+      </svg>
+    </button>
     <span class="divider"></span>
-    <button id="open" title="Open a local file">Open</button>
-    <button id="save" title="Download the buffer (Ctrl/Cmd+S)">Save</button>
-    <button id="theme" title="Toggle light and dark">Theme</button>
+    <button id="open" class="icon" title="Open a local file" aria-label="Open">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+      </svg>
+    </button>
+    <button id="save" class="icon" title="Download the buffer (Ctrl/Cmd+S)" aria-label="Save">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3v10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        <path d="M8 9l4 4 4-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M5 19h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+    </button>
+    <button id="theme" class="icon" title="Toggle light and dark" aria-label="Toggle theme">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z" fill="currentColor"/></svg>
+    </button>
 
     <span id="message" class="message"></span>
   </header>

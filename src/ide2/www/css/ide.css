@@ -49,33 +49,28 @@ body.light {
 
 .toolbar {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: 6px;
-  min-height: 46px;
-  padding: 6px 12px;
+  gap: 4px;
+  min-height: 42px;
+  padding: 5px 8px;
   background: var(--panel);
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-  overflow-x: auto;
+  overflow: hidden;
 }
-
-.brand {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--accent);
-  margin-right: 8px;
-}
-.brand span { font-weight: 400; }
 
 .pathfield {
   display: flex;
+  flex: 1 1 180px;
   align-items: center;
-  gap: 6px;
+  min-width: 80px;
+  max-width: 520px;
   color: var(--muted);
   font-size: 12px;
 }
 .pathfield input {
-  width: 260px;
+  width: 100%;
   padding: 5px 8px;
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -97,8 +92,26 @@ button:hover { background: var(--button-hover); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { border-color: var(--accent); color: var(--accent); }
 button.small { padding: 2px 7px; font-size: 11px; }
-.divider { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
-.message { color: var(--warn); font-size: 12px; margin-left: 8px; overflow: hidden; text-overflow: ellipsis; }
+button.icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+button.icon svg { width: 16px; height: 16px; display: block; }
+.divider { flex: 0 0 auto; width: 1px; height: 22px; background: var(--border); margin: 0 3px; }
+.message {
+  flex: 1 1 60px;
+  min-width: 0;
+  margin-left: 4px;
+  color: var(--warn);
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 
 .workspace {
   display: grid;
