@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Fun IDE2</title>
+  <link rel="stylesheet" href="/vendor/monaco/vs/editor/editor.main.css">
+  <link rel="stylesheet" href="/css/ide.css">
+  <script src="/js/languages.js"></script>
+  <script src="/vendor/monaco/vs/loader.js"></script>
+  <script defer src="/js/ide.js"></script>
+</head>
+<body>
+  <header class="toolbar">
+    <div class="brand">Fun <span>IDE2</span></div>
+
+    <label class="pathfield">
+      <span>File</span>
+      <input id="path" type="text" spellcheck="false" value="src/ide2/demo.fun">
+    </label>
+
+    <button id="run" class="primary" title="Run (F5)">Run</button>
+    <button id="stop" title="Stop (Shift+F5)">Stop</button>
+    <span class="divider"></span>
+    <button id="continue" title="Continue (F5 while paused)">Continue</button>
+    <button id="into" title="Step Into (F11)">Step In</button>
+    <button id="over" title="Step Over (F10)">Step Over</button>
+    <button id="out" title="Step Out (Shift+F11)">Step Out</button>
+    <span class="divider"></span>
+    <button id="open" title="Open a local file">Open</button>
+    <button id="save" title="Download the buffer (Ctrl/Cmd+S)">Save</button>
+    <button id="theme" title="Toggle light and dark">Theme</button>
+
+    <span id="message" class="message"></span>
+  </header>
+
+  <main class="workspace">
+    <section class="editor-pane">
+      <div id="editor"></div>
+    </section>
+
+    <aside class="side-pane">
+      <section class="panel">
+        <h2>Call stack</h2>
+        <div id="stack" class="stack"><div class="muted">not running</div></div>
+      </section>
+      <section class="panel grow">
+        <h2>Evaluate</h2>
+        <div class="evalrow">
+          <input id="evalinput" type="text" spellcheck="false" placeholder="expression, e.g. s + i">
+          <button id="evalbtn">Eval</button>
+        </div>
+        <pre id="evalout" class="evalout muted">paused only</pre>
+      </section>
+    </aside>
+  </main>
+
+  <section class="output-pane">
+    <div class="panelhead">
+      <h2>Output</h2>
+      <button id="clearout" class="small">Clear</button>
+    </div>
+    <pre id="output"></pre>
+  </section>
+
+  <footer class="statusbar">
+    <span id="state" class="state idle">idle</span>
+    <span id="location" class="muted">Ln 1, Col 1</span>
+    <span id="bridge" class="muted">connecting...</span>
+  </footer>
+
+  <input id="file" type="file" hidden accept=".fun,.fd,.js,.html,.css,text/*">
+</body>
+</html>
