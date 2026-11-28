@@ -11,7 +11,9 @@ replace the legacy Delphi IDE in `../ide`.
 
 ```text
 src/ide2/
-  app.fun              host: Ui2Proxy + Worker.debug forwarding
+  app.fun              host: Ui2Proxy in an external browser
+  app-desktop.fun      host: native GTK/WebKit window (Ui2Form)
+  ide-dispatcher.fun   shared jCAL dispatcher + Worker.debug forwarding
   run.sh               launcher, builds the expected sibling layout
   test-headless.fun    kernel-only smoke test: breakpoint + eval + continue
   test-step.fun        kernel-only smoke test: over / into / out
@@ -55,6 +57,17 @@ src/ide2/run.sh
 The launcher `cd`s to the repository root (the page and static asset paths are
 relative to it), prints the URL, and tries to open the default browser.
 Set `FUNCMD` to use a different interpreter path.
+
+To show the same page in the native GTK3/WebKit2GTK window instead of a
+browser, use the desktop host:
+
+```sh
+../fun/fun/funcmd-ide2 src/ide2/app-desktop.fun
+```
+
+It binds a fixed port (7802) and sets `requireWebview = true`, so a missing
+`libui2webkitgtk.so` is an error instead of a silent browser fallback. The
+window closes when the host exits.
 
 ## What works
 
