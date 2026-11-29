@@ -1,9 +1,11 @@
 # Check out Fun and build funcmd-ide2 (the debugger-enabled interpreter).
 #
 # The default funcmd from a Fun release does not carry the IDE2 debugger, and
-# Fun's release pipeline builds funcmd-ide2 only for its own CI. The IDE
-# ships this binary as its own release asset, so the same build is used by
-# .github/workflows/ci.yml and .github/workflows/assets.yml.
+# Fun's release pipeline builds funcmd-ide2 only for its own CI. CI uses this
+# action to build and test it on the runner. The release asset in
+# .github/workflows/assets.yml uses the same make script inside a
+# manylinux2014 container instead, so the shipped binary has a glibc 2.17
+# floor rather than the runner's.
 #
 # Linux x86_64 only: src/prj/fun/make-linux-x86_64-ide2.sh is currently the
 # only build entry point that sets -dIDE2. Extend this action when Fun grows
@@ -68,12 +70,20 @@ runs:
       shell: bash
       run: |
         set -e
-        cd "$RUNNER_TEMP"
-        curl -fsSL --retry 3 -o fpc.tar \
-          "https://downloads.sourceforge.net/project/freepascal/Linux/3.2.2/fpc-3.2.2.x86_64-linux.tar"
-        mkdir -p fpc && tar -xf fpc.tar -C fpc
-        cd fpc/fpc-3.2.2.*-linux
-        printf '%s\n\n\n\n\n\n\n\n\n\n' "$HOME/fpc-3.2.2" | ./install.sh
+        log="$RUNNER_TEMP/fpc-install.log"
+        if ! {
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-connrefused -o fpc.tar \
+            "https://downloads.sourceforge.net/project/freepascal/Linux/3.2.2/fpc-3.2.2.x86_64-linux.tar"
+          mkdir -p fpc && tar -xf fpc.tar -C fpc
+          cd fpc/fpc-3.2.2.*-linux
+          printf '%s\n\n\n\n\n\n\n\n\n\n' "$HOME/fpc-3.2.2" | ./install.sh
+        } > "$log" 2>&1; then
+          tail -n 40 "$log"
+          echo "::error title=fpc-install::$(tail -n 20 "$log" | tr '\n' '|' | cut -c1-1500)" >&2
+          exit 1
+        fi
+        tail -n 5 "$log"
 
     - name: Put fpc on PATH
       shell: bash
@@ -120,6 +130,7 @@ runs:
         set -e
         FUN_IDE2=1 ./make-linux-x86_64-ide2.sh > "$RUNNER_TEMP/build-fun-ide2.log" 2>&1 || {
           tail -n 60 "$RUNNER_TEMP/build-fun-ide2.log"
+          echo "::error title=build-fun-ide2::$(tail -n 30 "$RUNNER_TEMP/build-fun-ide2.log" | tr '\n' '|' | cut -c1-1500)" >&2
           exit 1
         }
         tail -n 8 "$RUNNER_TEMP/build-fun-ide2.log"

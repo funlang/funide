@@ -71,7 +71,7 @@ The same run builds `funcmd-ide2` and attaches it to the release
 
 | Asset | Platform |
 | ----- | -------- |
-| `funcmd-ide2-linux-x86_64` | Linux x86_64 (glibc) |
+| `funcmd-ide2-linux-x86_64` | Linux x86_64 (glibc 2.17 baseline) |
 | `funcmd-ide2-linux-x86_64.sha256` | checksum |
 
 Fun's own releases do not contain this binary. The build uses the Fun
@@ -85,6 +85,8 @@ FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh
 
 IDE2 is currently built for Linux x86_64 only: that is the only platform
 with a `FUN_IDE2` entry point in Fun (`make-linux-x86_64-ide2.sh`).
+The asset is built in manylinux2014 (CentOS 7, glibc 2.17), so it runs on
+older distributions such as Kylin V10 and UOS 20 as well as current ones.
 
 The browser host (`app.fun`) runs with that asset alone. The native window
 (`app-desktop.fun`) also needs `libui2webkitgtk.so` from the matching

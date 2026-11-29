@@ -64,7 +64,7 @@ git push origin vX.Y.Z
 
 | 附件 | 平台 |
 | ---- | ---- |
-| `funcmd-ide2-linux-x86_64` | Linux x86_64（glibc） |
+| `funcmd-ide2-linux-x86_64` | Linux x86_64（glibc 2.17 基线） |
 | `funcmd-ide2-linux-x86_64.sha256` | 校验和 |
 
 Fun 自己的发版不包含这个二进制。构建使用 tag 中
@@ -77,6 +77,8 @@ FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh
 
 IDE2 目前只构建 Linux x86_64：Fun 只在
 `make-linux-x86_64-ide2.sh` 中提供 `FUN_IDE2` 入口。
+该附件在 manylinux2014（CentOS 7，glibc 2.17）中构建，因此也能运行在
+麒麟 V10、UOS 20 等较老的发行版上。
 
 浏览器宿主（`app.fun`）只需要这个附件；原生窗口（`app-desktop.fun`）还需要
 对应 fun-ui release 中的 `libui2webkitgtk.so`

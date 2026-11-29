@@ -4,10 +4,16 @@
 # funcmd and funcmd-mt, but not the IDE2 debugger build (FUN_IDE2=1). IDE2 is
 # the consumer of that binary, so this repository owns the asset.
 #
-#   funcmd-ide2-linux-x86_64        about 1 MiB ELF, Linux x86_64 (glibc)
+#   funcmd-ide2-linux-x86_64        about 1 MiB ELF, Linux x86_64 (glibc 2.17)
 #
 # Place it in a Fun distribution as fun/funcmd-ide2, next to fun/lib, then run
 # IDE2 with `FUNCMD=.../fun/funcmd-ide2 src/ide2/run.sh`.
+#
+# The binary is built inside manylinux2014 (CentOS 7, glibc 2.17), the same
+# baseline Fun uses for its Linux release stage. Building on the runner's
+# Ubuntu 24.04 would require GLIBC_2.34 and exclude Kylin V10, UOS 20 and
+# other older domestic distributions. The state of the container is disposable;
+# only the interpreter and the third-party tarballs are cached.
 #
 # The asset name carries no version: the release page already pins one.
 #
@@ -120,6 +126,9 @@ jobs:
     env:
       TAG: ${{ needs.resolve.outputs.tag }}
       FUN_REF: ${{ needs.resolve.outputs.fun_ref }}
+      LEGACY_IMAGE: quay.io/pypa/manylinux2014_x86_64
+      FPC_CACHE: ${{ runner.temp }}/ide2-fpc
+      THIRD_CACHE: ${{ runner.temp }}/ide2-third
     steps:
       # Keep the workflow ref at the workspace root: that is where the local
       # setup action and this workflow file live. The tag goes into rel/ so a
@@ -133,25 +142,67 @@ jobs:
           ref: ${{ env.TAG }}
           path: rel
 
-      - name: Set up Fun with IDE2
-        id: fun
-        uses: ./.github/actions/setup-fun-ide2
+      - name: Check out Fun
+        uses: actions/checkout@v4
         with:
+          repository: funlang/fun
           ref: ${{ env.FUN_REF }}
+          path: fun
 
-      - name: Smoke-test the debugger from the built tree
+      - name: Cache the Free Pascal tarball
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.FPC_CACHE }}
+          key: funide-fpc-3.2.2-manylinux2014-v1
+
+      - name: Cache third-party sources
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.THIRD_CACHE }}
+          key: funide-third-${{ env.FUN_REF }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
+
+      - name: Build funcmd-ide2 in the glibc 2.17 container
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ide2-legacy-src"
+          rm -rf "$work"
+          mkdir -p "$work" "$FPC_CACHE" "$THIRD_CACHE"
+          # A clean tracked-file copy keeps root-owned container writes out of
+          # the workspace, exactly like Fun's linux-legacy CI job.
+          git -C fun archive HEAD | tar -x -C "$work"
+          docker run --rm \
+            -v "$work:/work" -w /work \
+            -v "$THIRD_CACHE:/work/src/3rd" \
+            -v "$FPC_CACHE:/fpc-cache" \
+            -e FPC_CACHE=/fpc-cache/fpc-3.2.2.tar \
+            "$LEGACY_IMAGE" \
+            sh -c '
+              set -eu
+              ./src/prj/fun/build-linux-legacy.sh
+              export HOME=/tmp/fun-fpc-home
+              export PATH=/opt/fpc-3.2.2/bin:$PATH
+              FUN_IDE2=1 ./src/prj/fun/make-linux-x86_64-ide2.sh
+              ./src/prj/fun/check-linux-floor.sh --max 2.17 src/prj/fun/funcmd-ide2
+              cp src/prj/fun/funcmd-ide2 /work/funcmd-ide2
+            '
+          sudo chown -R "$(id -u):$(id -g)" "$work" "$THIRD_CACHE" "$FPC_CACHE"
+          mkdir -p fun/fun
+          cp "$work/funcmd-ide2" fun/fun/funcmd-ide2
+          chmod +x fun/fun/funcmd-ide2
+
+      - name: Smoke-test the debugger
         working-directory: rel
         env:
-          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+          FUN_PATH: ${{ github.workspace }}/fun/fun/lib
         run: |
           set -eu
-          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-headless.fun
-          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-step.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-headless.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step.fun
 
       - name: Package the asset
         run: |
           set -eu
-          exe="${{ steps.fun.outputs.funcmd }}"
+          exe="fun/fun/funcmd-ide2"
           cp "$exe" funcmd-ide2-linux-x86_64
           chmod +x funcmd-ide2-linux-x86_64
           strip --strip-unneeded funcmd-ide2-linux-x86_64
