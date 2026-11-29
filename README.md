@@ -172,30 +172,54 @@ release does not ship. The Fun revision is pinned in
 <workspace>/funide    # this repository
 ```
 
+A runnable IDE2 workspace has four pieces:
+
+| Piece | Where |
+| ----- | ----- |
+| Fun runtime (`fun/funcmd`, `fun/lib`) | [fun releases](https://github.com/funlang/fun/releases), or build from source |
+| fun-ui bridge (`fun/lib/lib-ui2-proxy.fun`, `js/`) | a [fun-ui](https://github.com/funlang/fun-ui) checkout |
+| native window host | [fun-ui releases](https://github.com/funlang/fun-ui/releases); `src/ide2/fetch-host.sh` downloads it |
+| `funcmd-ide2` | this repository's releases, or build it below |
+
+The browser host (`app.fun`) needs only the fun-ui checkout. The native window
+(`app-desktop.fun`) also needs the platform host library. `fetch-host.sh`
+puts the Linux `.so` or the macOS `.dylib` into the sibling fun-ui checkout at
+the path `app-desktop.fun` expects, and verifies the release checksum:
+
+```sh
+src/ide2/fetch-host.sh                 # latest fun-ui release
+src/ide2/fetch-host.sh --tag v1.0.6    # a specific release
+```
+
 Build the debugger-enabled interpreter and run the browser host:
 
 ```sh
 cd ../fun
+# Linux:
 ./src/prj/fun/make-linux-x86_64-ide2.sh
+# macOS (Fun has no FUN_IDE2 entry point there yet; the worker build plus
+# -dIDE2 is the same define set):
+FUN_THREADS=1 ./src/prj/fun/make-macos.sh -dIDE2
 cd ../funide
 src/ide2/run.sh
 ```
 
 The build writes `fun/funcmd-ide2`. The same binary is attached to every
-release as `funcmd-ide2-linux-x86_64`, so an IDE2 checkout does not need an
-FPC toolchain. IDE2 currently has a Linux x86_64 build entry point in Fun;
-the legacy Delphi IDE described above is the Windows option.
+release as `funcmd-ide2-linux-x86_64`, `funcmd-ide2-macos-arm64`, or
+`funcmd-ide2-macos-x86_64`, so an IDE2 checkout does not need an FPC
+toolchain. The legacy Delphi IDE described above is the Windows option.
 
 ### Continuous integration and releases
 
-- `.github/workflows/ci.yml` builds `funcmd-ide2` from the pinned Fun revision
-  and runs both debugger smoke tests (`test-headless.fun`, `test-step.fun`).
-  A second job checks the page JavaScript and the vendored Monaco/z-data
-  assets without needing Fun.
+- `.github/workflows/ci.yml` builds `funcmd-ide2` on Linux and macOS (arm64 and
+  Intel) from the pinned Fun revision and runs both debugger smoke tests
+  (`test-headless.fun`, `test-step.fun`). A separate job checks the page
+  JavaScript and the vendored Monaco/z-data assets without needing Fun.
 - Pushing an annotated `v*` tag runs `.github/workflows/release.yml`, which
   creates the release from the tag annotation and attaches
-  `funcmd-ide2-linux-x86_64` plus its `.sha256`. The asset can be backfilled
-  with the `assets` workflow.
+  `funcmd-ide2-linux-x86_64`, `funcmd-ide2-macos-arm64` and
+  `funcmd-ide2-macos-x86_64` plus their `.sha256` files. The assets can be
+  backfilled with the `assets` workflow.
 - `funide.exe` cannot be built on GitHub-hosted runners (Delphi, SynEdit and
   VirtualTrees are not available), and a bare exe is not a working install.
   The Windows IDE ships in the official package,

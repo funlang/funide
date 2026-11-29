@@ -2,14 +2,19 @@
 #
 # The default funcmd from a Fun release does not carry the IDE2 debugger, and
 # Fun's release pipeline builds funcmd-ide2 only for its own CI. CI uses this
-# action to build and test it on the runner. The release asset in
+# action to build and test it on Linux and macOS. The Linux release asset in
 # .github/workflows/assets.yml uses the same make script inside a
-# manylinux2014 container instead, so the shipped binary has a glibc 2.17
-# floor rather than the runner's.
+# manylinux2014 container instead, so the shipped Linux binary has a glibc 2.17
+# floor rather than the runner's. The macOS release assets use this action.
 #
-# Linux x86_64 only: src/prj/fun/make-linux-x86_64-ide2.sh is currently the
-# only build entry point that sets -dIDE2. Extend this action when Fun grows
-# equivalent macOS or Windows scripts.
+# Build modes:
+#   Linux:  FUN_IDE2=1 make-linux-x86_64.sh
+#   macOS:  FUN_THREADS=1 make-macos.sh -dIDE2
+#
+# macOS has no FUN_IDE2 entry point yet. FUN_THREADS=1 adds the exact
+# -dFunThreads -dUseCThreads pair that the Linux IDE2 mode uses, and the extra
+# -dIDE2 is the only remaining define. The output is named funcmd-mt; this
+# action renames it to funcmd-ide2.
 #
 # Outputs:
 #   funcmd   absolute path to funcmd-ide2
@@ -20,7 +25,7 @@ description: Check out and build the IDE2-enabled Fun interpreter
 
 inputs:
   ref:
-    description: Fun git revision (40-char SHA or tag) that contains make-linux-x86_64-ide2.sh
+    description: Fun git revision (40-char SHA or tag) that contains the IDE2 build mode
     required: true
 
 outputs:
@@ -37,10 +42,13 @@ runs:
     - name: Check that the runner is supported
       shell: bash
       run: |
-        if [ "$RUNNER_OS" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
-          echo "::error title=setup-fun-ide2::only Linux x86_64 has an IDE2 build script" >&2
-          exit 1
-        fi
+        case "$RUNNER_OS-$(uname -m)" in
+          Linux-x86_64|Darwin-arm64|Darwin-x86_64) ;;
+          *)
+            echo "::error title=setup-fun-ide2::unsupported runner: $RUNNER_OS $(uname -m)" >&2
+            exit 1
+            ;;
+        esac
 
     - name: Check out Fun
       uses: actions/checkout@v4
@@ -56,7 +64,9 @@ runs:
         echo "fun_root=$GITHUB_WORKSPACE/fun/fun" >> "$GITHUB_OUTPUT"
         echo "funcmd=$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" >> "$GITHUB_OUTPUT"
 
-    - name: Cache Free Pascal 3.2.2
+    # ------------------------------------------------------------- Linux ---
+    - name: Cache Free Pascal 3.2.2 (Linux)
+      if: runner.os == 'Linux'
       id: cache-fpc
       uses: actions/cache@v4
       with:
@@ -65,8 +75,8 @@ runs:
           ~/.fpc.cfg
         key: fpc-3.2.2-x86_64-linux-v1
 
-    - name: Install Free Pascal 3.2.2
-      if: steps.cache-fpc.outputs.cache-hit != 'true'
+    - name: Install Free Pascal 3.2.2 (Linux)
+      if: runner.os == 'Linux' && steps.cache-fpc.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -e
@@ -85,20 +95,114 @@ runs:
         fi
         tail -n 5 "$log"
 
-    - name: Put fpc on PATH
+    - name: Put Linux fpc on PATH
+      if: runner.os == 'Linux'
       shell: bash
       run: echo "$HOME/fpc-3.2.2/bin" >> "$GITHUB_PATH"
 
+    # ------------------------------------------------------------- macOS ---
+    # The arm64 Homebrew bottle has no dependencies, so caching the Cellar is
+    # enough; a hit only needs `brew link` to recreate the bin symlinks.
+    - name: Cache Free Pascal 3.2.2 bottle (macOS arm64)
+      if: runner.os == 'macOS' && runner.arch == 'ARM64'
+      id: cache-fpc-macos-arm64
+      uses: actions/cache@v4
+      with:
+        path: |
+          /opt/homebrew/Cellar/fpc
+          /opt/homebrew/opt/fpc
+        key: brew-fpc-3.2.2-arm64-v1
+
+    - name: Cache Homebrew downloads (macOS arm64)
+      if: runner.os == 'macOS' && runner.arch == 'ARM64'
+      uses: actions/cache@v4
+      with:
+        path: ~/Library/Caches/Homebrew
+        key: brew-downloads-arm64
+
+    - name: Install Free Pascal 3.2.2 (macOS arm64)
+      if: runner.os == 'macOS' && runner.arch == 'ARM64'
+      shell: bash
+      run: |
+        set -e
+        if [ "${{ steps.cache-fpc-macos-arm64.outputs.cache-hit }}" = "true" ]; then
+          brew link --overwrite fpc || true
+        fi
+        if ! command -v fpc >/dev/null 2>&1; then
+          brew install fpc
+        fi
+        fpc -iV
+
+    # Intel runners have no Homebrew fpc bottle, so use the official universal
+    # dmg (fpc-3.2.2-intelarm64-macosx.dmg), which installs fine there. The same
+    # image refuses the universal package on Apple Silicon, hence the split.
+    - name: Cache the FPC installer dmg (macOS Intel)
+      if: runner.os == 'macOS' && runner.arch == 'X64'
+      uses: actions/cache@v4
+      with:
+        path: ~/fpc-cache
+        key: fpc-dmg-3.2.2-intelarm64
+
+    - name: Install Free Pascal 3.2.2 (macOS Intel)
+      if: runner.os == 'macOS' && runner.arch == 'X64'
+      shell: bash
+      run: |
+        set -e
+        run_limited() {
+          secs="$1"; shift
+          if command -v timeout >/dev/null 2>&1; then timeout "$secs" "$@"
+          elif command -v gtimeout >/dev/null 2>&1; then gtimeout "$secs" "$@"
+          else "$@"
+          fi
+        }
+        CACHE="$HOME/fpc-cache"; mkdir -p "$CACHE"
+        cd "$RUNNER_TEMP"
+        if [ -f "$CACHE/fpc.dmg" ]; then
+          cp -f "$CACHE/fpc.dmg" fpc.dmg
+        else
+          curl -fsSL --retry 5 --retry-all-errors --retry-delay 5 -o fpc.dmg \
+            "https://downloads.sourceforge.net/project/freepascal/Mac%20OS%20X/3.2.2/fpc-3.2.2.intelarm64-macosx.dmg"
+          cp -f fpc.dmg "$CACHE/fpc.dmg"
+        fi
+        ls -l fpc.dmg
+        MOUNT="$RUNNER_TEMP/fpcmnt"
+        mkdir -p "$MOUNT"
+        if ! run_limited 90 hdiutil attach fpc.dmg -nobrowse -mountpoint "$MOUNT"; then
+          echo "::error title=macos fpc install::hdiutil attach failed or timed out" >&2
+          exit 1
+        fi
+        PKG="$(find "$MOUNT" \( -name '*.mpkg' -o -name '*.pkg' \) | head -n 1)"
+        [ -n "$PKG" ] || { echo "::error title=macos fpc install::no package in the dmg" >&2; exit 1; }
+        out="$(run_limited 300 sudo installer -pkg "$PKG" -target / -allowUntrusted 2>&1)" || {
+          echo "::error title=macos fpc install::installer failed or timed out: $(printf '%s' "$out" | tail -n 3 | tr '\n' '~' | cut -c1-500)" >&2
+          exit 1
+        }
+        run_limited 60 hdiutil detach "$MOUNT" || true
+        fpc -iV || { echo "::error title=macos fpc install::fpc not on PATH after install" >&2; exit 1; }
+
+    - name: Put macOS fpc on PATH
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -e
+        for d in /opt/homebrew/bin /usr/local/bin; do
+          if [ -x "$d/fpc" ]; then
+            echo "$d" >> "$GITHUB_PATH"
+          fi
+        done
+        command -v fpc
+
+    # -------------------------------------------------------- common steps ---
+    # The script leaves existing directories alone and only downloads what is
+    # missing, so running it on a cache hit is cheap and repairs a partial
+    # cache instead of silently building without regex or getapi.
     - name: Cache third-party C sources
       id: cache-third
       uses: actions/cache@v4
       with:
         path: fun/src/3rd
-        key: fun-third-${{ inputs.ref }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
+        key: fun-third-${{ inputs.ref }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
 
-    # The script leaves existing directories alone and only downloads what is
-    # missing, so running it on a cache hit is cheap and repairs a partial
-    # cache instead of silently building without regex or getapi.
     - name: Fetch third-party C sources
       shell: bash
       working-directory: fun
@@ -118,33 +222,58 @@ runs:
         path: |
           fun/src/prj/fun/funcmd-ide2
           fun/fun/funcmd-ide2
+          fun/src/prj/fun/funcmd-mt
+          fun/fun/funcmd-mt
           fun/src/prj/fun/libtcc.so
           fun/fun/libtcc.so
-        key: funcmd-ide2-${{ inputs.ref }}-linux-x86_64-v1
+          fun/src/prj/fun/libtcc.dylib
+          fun/fun/libtcc.dylib
+        key: funcmd-ide2-${{ inputs.ref }}-${{ runner.os }}-${{ runner.arch }}-v2
 
-    - name: Build funcmd-ide2
-      if: steps.cache-funcmd.outputs.cache-hit != 'true'
+    - name: Build funcmd-ide2 (Linux)
+      if: runner.os == 'Linux' && steps.cache-funcmd.outputs.cache-hit != 'true'
       shell: bash
       working-directory: fun/src/prj/fun
       run: |
         set -e
-        FUN_IDE2=1 ./make-linux-x86_64-ide2.sh > "$RUNNER_TEMP/build-fun-ide2.log" 2>&1 || {
-          tail -n 60 "$RUNNER_TEMP/build-fun-ide2.log"
-          echo "::error title=build-fun-ide2::$(tail -n 30 "$RUNNER_TEMP/build-fun-ide2.log" | tr '\n' '|' | cut -c1-1500)" >&2
+        log="$RUNNER_TEMP/build-fun-ide2.log"
+        if ! FUN_IDE2=1 ./make-linux-x86_64-ide2.sh > "$log" 2>&1; then
+          tail -n 60 "$log"
+          echo "::error title=build-fun-ide2::$(tail -n 30 "$log" | tr '\n' '|' | cut -c1-1500)" >&2
           exit 1
-        }
-        tail -n 8 "$RUNNER_TEMP/build-fun-ide2.log"
+        fi
+        tail -n 8 "$log"
+
+    - name: Build funcmd-ide2 (macOS)
+      if: runner.os == 'macOS' && steps.cache-funcmd.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: fun/src/prj/fun
+      run: |
+        set -e
+        log="$RUNNER_TEMP/build-fun-ide2.log"
+        if ! FUN_THREADS=1 ./make-macos.sh -dIDE2 > "$log" 2>&1; then
+          tail -n 80 "$log"
+          echo "::error title=build-fun-ide2::$(tail -n 40 "$log" | tr '\n' '|' | cut -c1-1500)" >&2
+          exit 1
+        fi
+        tail -n 10 "$log"
 
     - name: Publish funcmd-ide2
       shell: bash
       working-directory: fun
       run: |
         set -e
+        # Linux IDE2 and macOS worker builds use different output names.
         if [ -f src/prj/fun/funcmd-ide2 ]; then
           cp -f src/prj/fun/funcmd-ide2 fun/funcmd-ide2
+        elif [ -f src/prj/fun/funcmd-mt ]; then
+          cp -f src/prj/fun/funcmd-mt fun/funcmd-ide2
         fi
         if [ -f src/prj/fun/libtcc.so ]; then
           cp -f src/prj/fun/libtcc.so fun/libtcc.so
+        fi
+        if [ -f src/prj/fun/libtcc.dylib ]; then
+          cp -f src/prj/fun/libtcc.dylib fun/libtcc.dylib
         fi
         if [ ! -x fun/funcmd-ide2 ]; then
           echo "::error title=setup-fun-ide2::funcmd-ide2 was not built or restored" >&2

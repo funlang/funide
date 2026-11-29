@@ -73,6 +73,9 @@ The same run builds `funcmd-ide2` and attaches it to the release
 | ----- | -------- |
 | `funcmd-ide2-linux-x86_64` | Linux x86_64 (glibc 2.17 baseline) |
 | `funcmd-ide2-linux-x86_64.sha256` | checksum |
+| `funcmd-ide2-macos-arm64` | Apple Silicon (macOS 11+) |
+| `funcmd-ide2-macos-x86_64` | Intel Macs (macOS 11+) |
+| `funcmd-ide2-macos-*.sha256` | checksum |
 
 Fun's own releases do not contain this binary. The build uses the Fun
 revision from `src/ide2/fun-ref.txt` at the tag, so IDE2 and the debugger
@@ -84,14 +87,19 @@ do not keep the executable bit), then:
 FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh
 ```
 
-IDE2 is currently built for Linux x86_64 only: that is the only platform
-with a `FUN_IDE2` entry point in Fun (`make-linux-x86_64-ide2.sh`).
-The asset is built in manylinux2014 (CentOS 7, glibc 2.17), so it runs on
-older distributions such as Kylin V10 and UOS 20 as well as current ones.
+Fun has a dedicated `FUN_IDE2` entry point only on Linux
+(`make-linux-x86_64-ide2.sh`). The Linux asset is built in manylinux2014
+(CentOS 7, glibc 2.17), so it runs on older distributions such as Kylin V10
+and UOS 20 as well as current ones.
+The macOS assets are built by the setup action on the native arm64 and Intel
+runners (`FUN_THREADS=1 make-macos.sh -dIDE2`).
 
 The browser host (`app.fun`) runs with that asset alone. The native window
 (`app-desktop.fun`) also needs `libui2webkitgtk.so` from the matching
-fun-ui release (`libui2webkitgtk-linux-x86_64.so`).
+fun-ui release (`libui2webkitgtk-linux-x86_64.so` on Linux,
+`libui2wkwebview-macos-universal.dylib` on macOS). Do not attach those here:
+fun-ui owns them. `src/ide2/fetch-host.sh` downloads the right one and verifies
+its checksum. Release page: <https://github.com/funlang/fun-ui/releases>.
 
 A release created with `GITHUB_TOKEN` does not trigger workflows on its own,
 which is why the build is a job of the release run rather than a separate

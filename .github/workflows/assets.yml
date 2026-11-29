@@ -5,6 +5,8 @@
 # the consumer of that binary, so this repository owns the asset.
 #
 #   funcmd-ide2-linux-x86_64        about 1 MiB ELF, Linux x86_64 (glibc 2.17)
+#   funcmd-ide2-macos-arm64         Mach-O, Apple Silicon (macOS 11+)
+#   funcmd-ide2-macos-x86_64        Mach-O, Intel Macs (macOS 11+)
 #
 # Place it in a Fun distribution as fun/funcmd-ide2, next to fun/lib, then run
 # IDE2 with `FUNCMD=.../fun/funcmd-ide2 src/ide2/run.sh`.
@@ -14,6 +16,11 @@
 # Ubuntu 24.04 would require GLIBC_2.34 and exclude Kylin V10, UOS 20 and
 # other older domestic distributions. The state of the container is disposable;
 # only the interpreter and the third-party tarballs are cached.
+#
+# The macOS assets are built by .github/actions/setup-fun-ide2 on the native
+# arm64 and Intel runners. Fun has no FUN_IDE2 entry point on macOS yet, so
+# that action builds the worker binary (FUN_THREADS=1) with -dIDE2 and renames
+# funcmd-mt to funcmd-ide2.
 #
 # The asset name carries no version: the release page already pins one.
 #
@@ -232,4 +239,81 @@ jobs:
           path: |
             funcmd-ide2-linux-x86_64
             funcmd-ide2-linux-x86_64.sha256
+          if-no-files-found: error
+
+  macos:
+    name: macos-${{ matrix.arch }}
+    needs: resolve
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      FUN_REF: ${{ needs.resolve.outputs.fun_ref }}
+      ARCH: ${{ matrix.arch }}
+    steps:
+      - name: Check out the workflow ref
+        uses: actions/checkout@v4
+
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          path: rel
+
+      - name: Set up Fun with IDE2
+        id: fun
+        uses: ./.github/actions/setup-fun-ide2
+        with:
+          ref: ${{ env.FUN_REF }}
+
+      - name: Smoke-test the debugger
+        working-directory: rel
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: |
+          set -eu
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-headless.fun
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-step.fun
+
+      - name: Package the asset
+        run: |
+          set -eu
+          exe="${{ steps.fun.outputs.funcmd }}"
+          asset="funcmd-ide2-macos-$ARCH"
+          cp "$exe" "$asset"
+          chmod +x "$asset"
+          file "$asset"
+          # Only the system frameworks and libc++ should be dynamic; PCRE and
+          # libffi are linked into the binary.
+          otool -L "$asset"
+          if otool -L "$asset" | grep -E 'libpcre|libffi'; then
+            echo "::error title=portability::the asset depends on a host PCRE/libffi"
+            exit 1
+          fi
+          ./"$asset" --version
+          shasum -a 256 "$asset" > "$asset.sha256"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          asset="funcmd-ide2-macos-$ARCH"
+          gh release upload "$TAG" "$asset" "$asset.sha256" --clobber
+
+      - name: Upload the asset as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: funcmd-ide2-macos-${{ matrix.arch }}
+          path: |
+            funcmd-ide2-macos-${{ matrix.arch }}
+            funcmd-ide2-macos-${{ matrix.arch }}.sha256
           if-no-files-found: error

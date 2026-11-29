@@ -6,8 +6,8 @@
 #     Delphi 2006/2009 toolchain, SynEdit and VirtualTrees are not available on
 #     GitHub-hosted runners, so it is built by hand. RELEASING.md covers it.
 #   - IDE2 (src/ide2) runs on the Fun interpreter built with -dIDE2. The Linux
-#     x86_64 job below builds that interpreter from the revision pinned in
-#     src/ide2/fun-ref.txt and runs the kernel-only debugger smoke tests.
+#     and macOS jobs below build that interpreter from the revision pinned in
+#     src/ide2/fun-ref.txt and run the kernel-only debugger smoke tests.
 #
 # The static job does not need Fun. It catches syntax errors in the page
 # controller and verifies the vendored assets the page loads without a CDN.
@@ -69,6 +69,57 @@ jobs:
         env:
           FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
         run: ${{ steps.fun.outputs.funcmd }} --version
+
+  macos-ide2:
+    name: macos-ide2-${{ matrix.arch }}
+    # macos-latest is arm64; macos-15-intel is the x86_64 image Fun's own
+    # regression uses. Keep fail-fast off so one arch cannot hide the other.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            arch: arm64
+          - os: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - name: Check out funide
+        uses: actions/checkout@v4
+        with:
+          path: funide
+
+      - name: Resolve the Fun revision
+        id: fun_ref
+        working-directory: funide
+        run: |
+          set -eu
+          ref="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' src/ide2/fun-ref.txt | awk 'NF { print; exit }')"
+          if ! printf '%s' "$ref" | grep -Eq '^([0-9a-f]{40}|v[0-9].*)$'; then
+            echo "::error title=fun-ref::src/ide2/fun-ref.txt must pin a 40-char SHA or a v* tag (got: $ref)" >&2
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "::notice::building funcmd-ide2 from funlang/fun@$ref"
+
+      - name: Set up Fun with IDE2
+        id: fun
+        uses: ./funide/.github/actions/setup-fun-ide2
+        with:
+          ref: ${{ steps.fun_ref.outputs.ref }}
+
+      - name: IDE2 headless smoke test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-headless.fun
+
+      - name: IDE2 step smoke test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step.fun
 
   static:
     name: static

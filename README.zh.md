@@ -164,28 +164,51 @@ IDE 仅支持 Windows/VCL，因此没有 Linux 或 Free Pascal 目标。
 <workspace>/funide    # 本仓库
 ```
 
+可运行的 IDE2 工作区由四部分组成：
+
+| 组成 | 来源 |
+| ---- | ---- |
+| Fun 运行时（`fun/funcmd`、`fun/lib`） | [fun releases](https://github.com/funlang/fun/releases)，或从源码构建 |
+| fun-ui 桥接（`fun/lib/lib-ui2-proxy.fun`、`js/`） | [fun-ui](https://github.com/funlang/fun-ui) 检出 |
+| 原生窗口宿主 | [fun-ui releases](https://github.com/funlang/fun-ui/releases)；`src/ide2/fetch-host.sh` 可下载 |
+| `funcmd-ide2` | 本仓库的 release，或按下面步骤构建 |
+
+浏览器宿主（`app.fun`）只需要 fun-ui 检出；原生窗口（`app-desktop.fun`）还需要
+对应平台的宿主库。`fetch-host.sh` 会把 Linux 的 `.so` 或 macOS 的 `.dylib`
+下载到相邻 fun-ui 检出中 `app-desktop.fun` 期望的位置，并校验 release 校验和：
+
+```sh
+src/ide2/fetch-host.sh                 # 最新 fun-ui release
+src/ide2/fetch-host.sh --tag v1.0.6    # 指定版本
+```
+
 编译调试版解释器并运行浏览器宿主：
 
 ```sh
 cd ../fun
+# Linux：
 ./src/prj/fun/make-linux-x86_64-ide2.sh
+# macOS（Fun 暂未提供 FUN_IDE2 入口；worker 构建加 -dIDE2 是同一组宏）：
+FUN_THREADS=1 ./src/prj/fun/make-macos.sh -dIDE2
 cd ../funide
 src/ide2/run.sh
 ```
 
 构建产物是 `fun/funcmd-ide2`。同一个二进制也会作为
-`funcmd-ide2-linux-x86_64` 附加到每个 release，使用 IDE2 时不必再装 FPC
-工具链。目前 Fun 只为 Linux x86_64 提供 IDE2 构建入口；Windows 仍使用上面
-介绍的旧版 Delphi IDE。
+`funcmd-ide2-linux-x86_64`、`funcmd-ide2-macos-arm64` 或
+`funcmd-ide2-macos-x86_64` 附加到每个 release，使用 IDE2 时不必再装 FPC
+工具链。Windows 仍使用上面介绍的旧版 Delphi IDE。
 
 ### CI 与自动发版
 
-- `.github/workflows/ci.yml` 按固定的 Fun 版本编译 `funcmd-ide2`，运行两个
-  调试器冒烟测试（`test-headless.fun`、`test-step.fun`）。另一个 job 检查页面
-  JavaScript 和随仓库附带的 Monaco/z-data 资源，不需要 Fun。
+- `.github/workflows/ci.yml` 在 Linux 与 macOS（arm64、Intel）上按固定的 Fun
+  版本编译 `funcmd-ide2`，运行两个调试器冒烟测试（`test-headless.fun`、
+  `test-step.fun`）。另一个 job 检查页面 JavaScript 和随仓库附带的
+  Monaco/z-data 资源，不需要 Fun。
 - 推送带注解的 `v*` tag 会触发 `.github/workflows/release.yml`，用 tag 注解
-  创建 release，并附加 `funcmd-ide2-linux-x86_64` 及其 `.sha256`。附件可以用
-  `assets` workflow 补发。
+  创建 release，并附加 `funcmd-ide2-linux-x86_64`、
+  `funcmd-ide2-macos-arm64`、`funcmd-ide2-macos-x86_64` 及各自的 `.sha256`。
+  附件可以用 `assets` workflow 补发。
 - `funide.exe` 无法在 GitHub 托管 runner 上构建（缺少 Delphi、SynEdit、
   VirtualTrees），而且单独一个 exe 也不构成可用的安装。Windows IDE 随官网
   完整包 [fun.zip](https://www.funlang.org/down/fun.zip) 发布，包内还有

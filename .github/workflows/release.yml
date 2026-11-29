@@ -88,6 +88,16 @@ jobs:
 
           **Linux IDE2:** `funcmd-ide2-linux-x86_64` (glibc 2.17 baseline) and
           its `.sha256` are attached. Run `chmod +x` after downloading.
+
+          **macOS IDE2:** `funcmd-ide2-macos-arm64` or
+          `funcmd-ide2-macos-x86_64`, with `.sha256` files. Run `chmod +x`
+          after downloading.
+
+          **Native window host:** the GTK/WebKitGTK or WKWebView library is
+          owned by fun-ui. Download it from
+          <https://github.com/funlang/fun-ui/releases>, or run
+          `src/ide2/fetch-host.sh` in a checkout to fetch and verify the right
+          asset. The browser host needs only the fun-ui checkout.
           EOF
 
           # Prerelease tags (v9.2.0-rc1) are marked as such. Titles follow the
