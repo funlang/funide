@@ -7,7 +7,9 @@
 #     GitHub-hosted runners, so it is built by hand. RELEASING.md covers it.
 #   - IDE2 (src/ide2) runs on the Fun interpreter built with -dIDE2. The Linux
 #     and macOS jobs below build that interpreter from the revision pinned in
-#     src/ide2/fun-ref.txt and run the kernel-only debugger smoke tests.
+#     src/ide2/fun-ref.txt and run the kernel-only debugger smoke tests. Linux
+#     is covered on x86_64 and arm64; the arm64 image is the same one Fun uses
+#     for its own Linux arm64 regression.
 #
 # The static job does not need Fun. It catches syntax errors in the page
 # controller and verifies the vendored assets the page loads without a CDN.
@@ -25,8 +27,18 @@ concurrency:
 
 jobs:
   linux-ide2:
-    name: linux-ide2
-    runs-on: ubuntu-24.04
+    # Keep the x86_64 job named `linux-ide2` so an existing required check
+    # keeps matching; the arm64 job gets a suffix.
+    name: linux-ide2${{ matrix.arch == 'arm64' && '-arm64' || '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            arch: x86_64
+          - os: ubuntu-24.04-arm
+            arch: arm64
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - name: Check out funide

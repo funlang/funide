@@ -8,13 +8,17 @@
 # floor rather than the runner's. The macOS release assets use this action.
 #
 # Build modes:
-#   Linux:  FUN_IDE2=1 make-linux-x86_64.sh
+#   Linux:  FUN_IDE2=1 make-linux-x86_64.sh   (x86_64 and aarch64)
 #   macOS:  FUN_THREADS=1 make-macos.sh -dIDE2
 #
 # macOS has no FUN_IDE2 entry point yet. FUN_THREADS=1 adds the exact
 # -dFunThreads -dUseCThreads pair that the Linux IDE2 mode uses, and the extra
 # -dIDE2 is the only remaining define. The output is named funcmd-mt; this
 # action renames it to funcmd-ide2.
+#
+# The Linux script names x86_64 but only passes -Tlinux: on an aarch64 runner
+# it produces a native arm64 interpreter, and the official FPC 3.2.2 tarball
+# for that architecture installs the same way.
 #
 # Outputs:
 #   funcmd   absolute path to funcmd-ide2
@@ -43,9 +47,25 @@ runs:
       shell: bash
       run: |
         case "$RUNNER_OS-$(uname -m)" in
-          Linux-x86_64|macOS-arm64|macOS-x86_64) ;;
+          Linux-x86_64|Linux-aarch64|macOS-arm64|macOS-x86_64) ;;
           *)
             echo "::error title=setup-fun-ide2::unsupported runner: $RUNNER_OS $(uname -m)" >&2
+            exit 1
+            ;;
+        esac
+
+    # The FPC tarball is per-architecture; keep the install and its cache key
+    # in step with uname rather than assuming x86_64.
+    - name: Detect the Linux architecture
+      if: runner.os == 'Linux'
+      id: linux_arch
+      shell: bash
+      run: |
+        case "$(uname -m)" in
+          x86_64)  echo "name=x86_64" >> "$GITHUB_OUTPUT" ;;
+          aarch64) echo "name=aarch64" >> "$GITHUB_OUTPUT" ;;
+          *)
+            echo "::error title=setup-fun-ide2::unsupported Linux architecture: $(uname -m)" >&2
             exit 1
             ;;
         esac
@@ -74,18 +94,19 @@ runs:
         path: |
           ~/fpc-3.2.2
           ~/.fpc.cfg
-        key: fpc-3.2.2-x86_64-linux-v1
+        key: fpc-3.2.2-${{ steps.linux_arch.outputs.name }}-linux-v1
 
     - name: Install Free Pascal 3.2.2 (Linux)
       if: runner.os == 'Linux' && steps.cache-fpc.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -e
+        arch="${{ steps.linux_arch.outputs.name }}"
         log="$RUNNER_TEMP/fpc-install.log"
         if ! {
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 5 --retry-connrefused -o fpc.tar \
-            "https://downloads.sourceforge.net/project/freepascal/Linux/3.2.2/fpc-3.2.2.x86_64-linux.tar"
+            "https://downloads.sourceforge.net/project/freepascal/Linux/3.2.2/fpc-3.2.2.$arch-linux.tar"
           mkdir -p fpc && tar -xf fpc.tar -C fpc
           cd fpc/fpc-3.2.2.*-linux
           printf '%s\n\n\n\n\n\n\n\n\n\n' "$HOME/fpc-3.2.2" | ./install.sh

@@ -57,6 +57,14 @@ case "$os-$arch" in
         asset="libui2webkitgtk-linux-x86_64.so"
         dest="$FUNUI/src/prj/lib.webkitgtk/libui2webkitgtk.so"
         ;;
+    Linux-aarch64)
+        # fun-ui publishes no Linux arm64 native host yet, so the desktop
+        # window cannot be assembled here. The browser host needs no library.
+        echo "fetch-host: fun-ui has no Linux arm64 native window host yet." >&2
+        echo "Use the browser host on this platform: src/ide2/run.sh" >&2
+        echo "Track native hosts at https://github.com/funlang/fun-ui/releases" >&2
+        exit 1
+        ;;
     Darwin-arm64|Darwin-x86_64)
         asset="libui2wkwebview-macos-universal.dylib"
         dest="$FUNUI/src/prj/lib.wkwebview/libui2wkwebview.dylib"

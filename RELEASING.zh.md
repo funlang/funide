@@ -66,6 +66,8 @@ git push origin vX.Y.Z
 | ---- | ---- |
 | `funcmd-ide2-linux-x86_64` | Linux x86_64（glibc 2.17 基线） |
 | `funcmd-ide2-linux-x86_64.sha256` | 校验和 |
+| `funcmd-ide2-linux-arm64` | Linux arm64/aarch64（glibc 2.28 基线） |
+| `funcmd-ide2-linux-arm64.sha256` | 校验和 |
 | `funcmd-ide2-macos-arm64` | Apple Silicon（macOS 11+） |
 | `funcmd-ide2-macos-x86_64` | Intel Mac（macOS 11+） |
 | `funcmd-ide2-macos-*.sha256` | 校验和 |
@@ -80,15 +82,18 @@ FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh
 ```
 
 Fun 只在 Linux 的 `make-linux-x86_64-ide2.sh` 中提供专用 `FUN_IDE2` 入口。
-Linux 附件在 manylinux2014（CentOS 7，glibc 2.17）中构建，因此也能运行在
-麒麟 V10、UOS 20 等较老的发行版上。macOS 附件由 setup action 在原生
-arm64 与 Intel runner 上构建（`FUN_THREADS=1 make-macos.sh -dIDE2`）。
+脚本名是历史遗留，实际只传 `-Tlinux`，按构建机架构出包。x86_64 附件在
+manylinux2014（CentOS 7，glibc 2.17）中构建，arm64 附件在
+manylinux_2_28_aarch64（glibc 2.28）中构建，因此也能运行在麒麟 V10、
+UOS 20 等较老的发行版上。macOS 附件由 setup action 在原生 arm64 与 Intel
+runner 上构建（`FUN_THREADS=1 make-macos.sh -dIDE2`）。
 
 浏览器宿主（`app.fun`）只需要这个附件；原生窗口（`app-desktop.fun`）还需要
 对应 fun-ui release 中的宿主库（Linux 为 `libui2webkitgtk-linux-x86_64.so`，
 macOS 为 `libui2wkwebview-macos-universal.dylib`）。不要在 funide 里重复
 附加这些文件，它们由 fun-ui 维护。`src/ide2/fetch-host.sh` 会下载对应平台
-的库并校验校验和。发布页：<https://github.com/funlang/fun-ui/releases>。
+的库并校验校验和。fun-ui 暂未发布 Linux arm64 原生宿主库，该平台请使用
+浏览器宿主。发布页：<https://github.com/funlang/fun-ui/releases>。
 
 用 `GITHUB_TOKEN` 创建的 release 不会触发新的 workflow，所以这一步做成
 release 运行内的 job，而不是单独的 workflow。附件缺失时，手动运行

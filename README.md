@@ -191,11 +191,14 @@ src/ide2/fetch-host.sh                 # latest fun-ui release
 src/ide2/fetch-host.sh --tag v1.0.6    # a specific release
 ```
 
+fun-ui has no Linux arm64 native host yet, so on that platform use the
+browser host. The interpreter itself is available for Linux arm64.
+
 Build the debugger-enabled interpreter and run the browser host:
 
 ```sh
 cd ../fun
-# Linux:
+# Linux (x86_64 or arm64; the script only passes -Tlinux):
 ./src/prj/fun/make-linux-x86_64-ide2.sh
 # macOS (Fun has no FUN_IDE2 entry point there yet; the worker build plus
 # -dIDE2 is the same define set):
@@ -205,21 +208,23 @@ src/ide2/run.sh
 ```
 
 The build writes `fun/funcmd-ide2`. The same binary is attached to every
-release as `funcmd-ide2-linux-x86_64`, `funcmd-ide2-macos-arm64`, or
-`funcmd-ide2-macos-x86_64`, so an IDE2 checkout does not need an FPC
-toolchain. The legacy Delphi IDE described above is the Windows option.
+release as `funcmd-ide2-linux-x86_64`, `funcmd-ide2-linux-arm64`,
+`funcmd-ide2-macos-arm64`, or `funcmd-ide2-macos-x86_64`, so an IDE2 checkout
+does not need an FPC toolchain. The legacy Delphi IDE described above is the
+Windows option.
 
 ### Continuous integration and releases
 
-- `.github/workflows/ci.yml` builds `funcmd-ide2` on Linux and macOS (arm64 and
-  Intel) from the pinned Fun revision and runs both debugger smoke tests
-  (`test-headless.fun`, `test-step.fun`). A separate job checks the page
-  JavaScript and the vendored Monaco/z-data assets without needing Fun.
+- `.github/workflows/ci.yml` builds `funcmd-ide2` on Linux (x86_64 and arm64)
+  and macOS (arm64 and Intel) from the pinned Fun revision and runs both
+  debugger smoke tests (`test-headless.fun`, `test-step.fun`). A separate job
+  checks the page JavaScript and the vendored Monaco/z-data assets without
+  needing Fun.
 - Pushing an annotated `v*` tag runs `.github/workflows/release.yml`, which
   creates the release from the tag annotation and attaches
-  `funcmd-ide2-linux-x86_64`, `funcmd-ide2-macos-arm64` and
-  `funcmd-ide2-macos-x86_64` plus their `.sha256` files. The assets can be
-  backfilled with the `assets` workflow.
+  `funcmd-ide2-linux-x86_64`, `funcmd-ide2-linux-arm64`,
+  `funcmd-ide2-macos-arm64` and `funcmd-ide2-macos-x86_64` plus their
+  `.sha256` files. The assets can be backfilled with the `assets` workflow.
 - `funide.exe` cannot be built on GitHub-hosted runners (Delphi, SynEdit and
   VirtualTrees are not available), and a bare exe is not a working install.
   The Windows IDE ships in the official package,

@@ -5,14 +5,16 @@
 # the consumer of that binary, so this repository owns the asset.
 #
 #   funcmd-ide2-linux-x86_64        about 1 MiB ELF, Linux x86_64 (glibc 2.17)
+#   funcmd-ide2-linux-arm64         ELF, Linux arm64/aarch64 (glibc 2.28)
 #   funcmd-ide2-macos-arm64         Mach-O, Apple Silicon (macOS 11+)
 #   funcmd-ide2-macos-x86_64        Mach-O, Intel Macs (macOS 11+)
 #
 # Place it in a Fun distribution as fun/funcmd-ide2, next to fun/lib, then run
 # IDE2 with `FUNCMD=.../fun/funcmd-ide2 src/ide2/run.sh`.
 #
-# The binary is built inside manylinux2014 (CentOS 7, glibc 2.17), the same
-# baseline Fun uses for its Linux release stage. Building on the runner's
+# The x86_64 binary is built inside manylinux2014 (CentOS 7, glibc 2.17) and
+# the arm64 binary inside manylinux_2_28_aarch64 (glibc 2.28), the same
+# baselines Fun uses for its Linux release stages. Building on the runner's
 # Ubuntu 24.04 would require GLIBC_2.34 and exclude Kylin V10, UOS 20 and
 # other older domestic distributions. The state of the container is disposable;
 # only the interpreter and the third-party tarballs are cached.
@@ -240,6 +242,128 @@ jobs:
           path: |
             funcmd-ide2-linux-x86_64
             funcmd-ide2-linux-x86_64.sha256
+          if-no-files-found: error
+
+  linux-arm64:
+    name: linux-arm64
+    needs: resolve
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      FUN_REF: ${{ needs.resolve.outputs.fun_ref }}
+      # manylinux_2_28 is the same arm64 baseline Fun's release stage uses:
+      # Kylin V10 / UOS 20 on ARM ship glibc 2.28-2.31.
+      LEGACY_IMAGE: quay.io/pypa/manylinux_2_28_aarch64
+      FPC_TARBALL: fpc-3.2.2.aarch64-linux.tar
+    steps:
+      - name: Check out the workflow ref
+        uses: actions/checkout@v4
+
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          path: rel
+
+      - name: Check out Fun
+        uses: actions/checkout@v4
+        with:
+          repository: funlang/fun
+          ref: ${{ env.FUN_REF }}
+          path: fun
+
+      - name: Cache the Free Pascal tarball
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ide2-fpc-arm
+          key: funide-fpc-3.2.2-manylinux-2-28-aarch64-v1
+
+      - name: Cache third-party sources
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ide2-third-arm
+          key: funide-third-${{ env.FUN_REF }}-linux-arm64-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
+
+      - name: Build funcmd-ide2 in the glibc 2.28 container
+        run: |
+          set -euo pipefail
+          work="$RUNNER_TEMP/ide2-legacy-src"
+          FPC_CACHE="$RUNNER_TEMP/ide2-fpc-arm"
+          THIRD_CACHE="$RUNNER_TEMP/ide2-third-arm"
+          rm -rf "$work"
+          mkdir -p "$work" "$FPC_CACHE" "$THIRD_CACHE"
+          git -C fun archive HEAD | tar -x -C "$work"
+          docker run --rm \
+            -v "$work:/work" -w /work \
+            -v "$THIRD_CACHE:/work/src/3rd" \
+            -v "$FPC_CACHE:/fpc-cache" \
+            -e FPC_CACHE="/fpc-cache/$FPC_TARBALL" \
+            -e FPC_ARCH=aarch64 \
+            -e FLOOR_MAX=2.28 \
+            "$LEGACY_IMAGE" \
+            sh -c '
+              set -eu
+              ./src/prj/fun/build-linux-legacy.sh
+              export HOME=/tmp/fun-fpc-home
+              export PATH=/opt/fpc-3.2.2/bin:$PATH
+              FUN_IDE2=1 ./src/prj/fun/make-linux-x86_64-ide2.sh
+              ./src/prj/fun/check-linux-floor.sh --max 2.28 src/prj/fun/funcmd-ide2
+              cp src/prj/fun/funcmd-ide2 /work/funcmd-ide2
+            '
+          sudo chown -R "$(id -u):$(id -g)" "$work" "$THIRD_CACHE" "$FPC_CACHE"
+          mkdir -p fun/fun
+          cp "$work/funcmd-ide2" fun/fun/funcmd-ide2
+          chmod +x fun/fun/funcmd-ide2
+
+      - name: Smoke-test the debugger
+        working-directory: rel
+        env:
+          FUN_PATH: ${{ github.workspace }}/fun/fun/lib
+        run: |
+          set -eu
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-headless.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step.fun
+
+      - name: Package the asset
+        run: |
+          set -eu
+          exe="fun/fun/funcmd-ide2"
+          asset="funcmd-ide2-linux-arm64"
+          cp "$exe" "$asset"
+          chmod +x "$asset"
+          strip --strip-unneeded "$asset"
+          file "$asset"
+          if ! file "$asset" | grep -q 'aarch64'; then
+            echo "::error title=arch::the asset is not an aarch64 binary"
+            exit 1
+          fi
+          # Only libc must be dynamic; the PCRE and libffi copies are static.
+          ldd "$asset"
+          if ldd "$asset" | grep -E 'libpcre|libffi'; then
+            echo "::error title=portability::the asset depends on a host PCRE/libffi"
+            exit 1
+          fi
+          ./"$asset" --version
+          sha256sum "$asset" > "$asset.sha256"
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release upload "$TAG" \
+            funcmd-ide2-linux-arm64 \
+            funcmd-ide2-linux-arm64.sha256 \
+            --clobber
+
+      - name: Upload the asset as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: funcmd-ide2-linux-arm64
+          path: |
+            funcmd-ide2-linux-arm64
+            funcmd-ide2-linux-arm64.sha256
           if-no-files-found: error
 
   macos:

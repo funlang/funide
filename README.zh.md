@@ -182,11 +182,14 @@ src/ide2/fetch-host.sh                 # 最新 fun-ui release
 src/ide2/fetch-host.sh --tag v1.0.6    # 指定版本
 ```
 
+fun-ui 暂未发布 Linux arm64 的原生宿主库，该平台请使用浏览器宿主；解释器本身
+已经提供 Linux arm64 版本。
+
 编译调试版解释器并运行浏览器宿主：
 
 ```sh
 cd ../fun
-# Linux：
+# Linux（x86_64 或 arm64；脚本只传 -Tlinux）：
 ./src/prj/fun/make-linux-x86_64-ide2.sh
 # macOS（Fun 暂未提供 FUN_IDE2 入口；worker 构建加 -dIDE2 是同一组宏）：
 FUN_THREADS=1 ./src/prj/fun/make-macos.sh -dIDE2
@@ -195,20 +198,21 @@ src/ide2/run.sh
 ```
 
 构建产物是 `fun/funcmd-ide2`。同一个二进制也会作为
-`funcmd-ide2-linux-x86_64`、`funcmd-ide2-macos-arm64` 或
-`funcmd-ide2-macos-x86_64` 附加到每个 release，使用 IDE2 时不必再装 FPC
-工具链。Windows 仍使用上面介绍的旧版 Delphi IDE。
+`funcmd-ide2-linux-x86_64`、`funcmd-ide2-linux-arm64`、
+`funcmd-ide2-macos-arm64` 或 `funcmd-ide2-macos-x86_64` 附加到每个 release，
+使用 IDE2 时不必再装 FPC 工具链。Windows 仍使用上面介绍的旧版 Delphi IDE。
 
 ### CI 与自动发版
 
-- `.github/workflows/ci.yml` 在 Linux 与 macOS（arm64、Intel）上按固定的 Fun
-  版本编译 `funcmd-ide2`，运行两个调试器冒烟测试（`test-headless.fun`、
-  `test-step.fun`）。另一个 job 检查页面 JavaScript 和随仓库附带的
-  Monaco/z-data 资源，不需要 Fun。
+- `.github/workflows/ci.yml` 在 Linux（x86_64、arm64）与 macOS（arm64、
+  Intel）上按固定的 Fun 版本编译 `funcmd-ide2`，运行两个调试器冒烟测试
+  （`test-headless.fun`、`test-step.fun`）。另一个 job 检查页面 JavaScript
+  和随仓库附带的 Monaco/z-data 资源，不需要 Fun。
 - 推送带注解的 `v*` tag 会触发 `.github/workflows/release.yml`，用 tag 注解
   创建 release，并附加 `funcmd-ide2-linux-x86_64`、
-  `funcmd-ide2-macos-arm64`、`funcmd-ide2-macos-x86_64` 及各自的 `.sha256`。
-  附件可以用 `assets` workflow 补发。
+  `funcmd-ide2-linux-arm64`、`funcmd-ide2-macos-arm64`、
+  `funcmd-ide2-macos-x86_64` 及各自的 `.sha256`。附件可以用 `assets`
+  workflow 补发。
 - `funide.exe` 无法在 GitHub 托管 runner 上构建（缺少 Delphi、SynEdit、
   VirtualTrees），而且单独一个 exe 也不构成可用的安装。Windows IDE 随官网
   完整包 [fun.zip](https://www.funlang.org/down/fun.zip) 发布，包内还有
