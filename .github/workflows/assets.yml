@@ -39,6 +39,10 @@
 # Backfill runs: dispatch it with a tag, or push a change to this file on main,
 # which re-publishes the assets of the latest release. The second path repairs
 # a release whose assets failed without moving its tag.
+#
+# The final job rebuilds the release body from the tag annotation plus
+# .github/release-footer.md, so a backfill that adds a platform also updates
+# the notes that list the assets.
 
 name: assets
 
@@ -445,3 +449,25 @@ jobs:
             funcmd-ide2-macos-${{ matrix.arch }}
             funcmd-ide2-macos-${{ matrix.arch }}.sha256
           if-no-files-found: error
+
+  notes:
+    name: refresh release notes
+    needs: [resolve, linux-x86_64, linux-arm64, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # The workflow ref carries the footer and the notes script; the tag's
+      # annotation is fetched by the script itself.
+      - name: Check out the workflow ref
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Rebuild the body from the tag annotation and the footer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -eu
+          sh .github/scripts/release-notes.sh "$TAG" > "$RUNNER_TEMP/notes.md"
+          gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"

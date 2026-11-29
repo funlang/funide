@@ -59,6 +59,10 @@ git push origin vX.Y.Z
   或者手工用同样的摘要创建。
 - 某个 tag 的 release 没有创建成功时，手动运行 `release` workflow 并填入
   该 tag 名即可补建。
+- `assets` workflow 每次运行结束都会按 tag 注解加
+  `.github/release-footer.md` 重写 release 正文。因此补发附件时新增的平台
+  会自动出现在说明里，不需要移动 tag。也可以在本地用
+  `sh .github/scripts/release-notes.sh <tag>` 检查正文。
 
 同一次运行还会编译 `funcmd-ide2` 并附加到 release（`assets.yml`）：
 

@@ -65,6 +65,11 @@ git push origin vX.Y.Z
   permissions, or create the release by hand with the same summary.
 - To backfill a tag whose release was never created, run the `release`
   workflow manually with that tag name.
+- The `assets` workflow rewrites the release body at the end of every run from
+  the tag annotation plus `.github/release-footer.md`. A backfill that adds a
+  platform therefore updates the asset list in the notes without moving the
+  tag. The body can also be checked locally with
+  `sh .github/scripts/release-notes.sh <tag>`.
 
 The same run builds `funcmd-ide2` and attaches it to the release
 (`assets.yml`):
