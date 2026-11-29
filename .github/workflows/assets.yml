@@ -127,8 +127,6 @@ jobs:
       TAG: ${{ needs.resolve.outputs.tag }}
       FUN_REF: ${{ needs.resolve.outputs.fun_ref }}
       LEGACY_IMAGE: quay.io/pypa/manylinux2014_x86_64
-      FPC_CACHE: ${{ runner.temp }}/ide2-fpc
-      THIRD_CACHE: ${{ runner.temp }}/ide2-third
     steps:
       # Keep the workflow ref at the workspace root: that is where the local
       # setup action and this workflow file live. The tag goes into rel/ so a
@@ -152,19 +150,21 @@ jobs:
       - name: Cache the Free Pascal tarball
         uses: actions/cache@v4
         with:
-          path: ${{ env.FPC_CACHE }}
+          path: ${{ runner.temp }}/ide2-fpc
           key: funide-fpc-3.2.2-manylinux2014-v1
 
       - name: Cache third-party sources
         uses: actions/cache@v4
         with:
-          path: ${{ env.THIRD_CACHE }}
+          path: ${{ runner.temp }}/ide2-third
           key: funide-third-${{ env.FUN_REF }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
 
       - name: Build funcmd-ide2 in the glibc 2.17 container
         run: |
           set -euo pipefail
           work="$RUNNER_TEMP/ide2-legacy-src"
+          FPC_CACHE="$RUNNER_TEMP/ide2-fpc"
+          THIRD_CACHE="$RUNNER_TEMP/ide2-third"
           rm -rf "$work"
           mkdir -p "$work" "$FPC_CACHE" "$THIRD_CACHE"
           # A clean tracked-file copy keeps root-owned container writes out of
