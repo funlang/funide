@@ -20,7 +20,8 @@
 # The macOS assets are built by .github/actions/setup-fun-ide2 on the native
 # arm64 and Intel runners. Fun has no FUN_IDE2 entry point on macOS yet, so
 # that action builds the worker binary (FUN_THREADS=1) with -dIDE2 and renames
-# funcmd-mt to funcmd-ide2.
+# funcmd-mt to funcmd-ide2. The same action runs in ci.yml, so a green CI run
+# has already exercised this path.
 #
 # The asset name carries no version: the release page already pins one.
 #

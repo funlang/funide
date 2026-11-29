@@ -43,7 +43,7 @@ runs:
       shell: bash
       run: |
         case "$RUNNER_OS-$(uname -m)" in
-          Linux-x86_64|Darwin-arm64|Darwin-x86_64) ;;
+          Linux-x86_64|macOS-arm64|macOS-x86_64) ;;
           *)
             echo "::error title=setup-fun-ide2::unsupported runner: $RUNNER_OS $(uname -m)" >&2
             exit 1
@@ -68,6 +68,7 @@ runs:
     - name: Cache Free Pascal 3.2.2 (Linux)
       if: runner.os == 'Linux'
       id: cache-fpc
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: |
@@ -106,6 +107,7 @@ runs:
     - name: Cache Free Pascal 3.2.2 bottle (macOS arm64)
       if: runner.os == 'macOS' && runner.arch == 'ARM64'
       id: cache-fpc-macos-arm64
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: |
@@ -115,6 +117,7 @@ runs:
 
     - name: Cache Homebrew downloads (macOS arm64)
       if: runner.os == 'macOS' && runner.arch == 'ARM64'
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: ~/Library/Caches/Homebrew
@@ -138,6 +141,7 @@ runs:
     # image refuses the universal package on Apple Silicon, hence the split.
     - name: Cache the FPC installer dmg (macOS Intel)
       if: runner.os == 'macOS' && runner.arch == 'X64'
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: ~/fpc-cache
@@ -198,6 +202,7 @@ runs:
     # cache instead of silently building without regex or getapi.
     - name: Cache third-party C sources
       id: cache-third
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: fun/src/3rd
@@ -217,6 +222,7 @@ runs:
 
     - name: Cache funcmd-ide2
       id: cache-funcmd
+      continue-on-error: true
       uses: actions/cache@v4
       with:
         path: |
@@ -231,6 +237,7 @@ runs:
         key: funcmd-ide2-${{ inputs.ref }}-${{ runner.os }}-${{ runner.arch }}-v2
 
     - name: Build funcmd-ide2 (Linux)
+      id: build-linux
       if: runner.os == 'Linux' && steps.cache-funcmd.outputs.cache-hit != 'true'
       shell: bash
       working-directory: fun/src/prj/fun
@@ -245,6 +252,7 @@ runs:
         tail -n 8 "$log"
 
     - name: Build funcmd-ide2 (macOS)
+      id: build-mac
       if: runner.os == 'macOS' && steps.cache-funcmd.outputs.cache-hit != 'true'
       shell: bash
       working-directory: fun/src/prj/fun
@@ -259,6 +267,7 @@ runs:
         tail -n 10 "$log"
 
     - name: Publish funcmd-ide2
+      id: publish
       shell: bash
       working-directory: fun
       run: |
@@ -280,3 +289,11 @@ runs:
           exit 1
         fi
         ./fun/funcmd-ide2 --version
+
+    # This runs even when an earlier nested step failed. The notice on the job
+    # page names the failing step, which the composite wrapper otherwise hides.
+    - name: Report setup outcomes
+      if: always()
+      shell: bash
+      run: |
+        echo "::notice title=setup-fun-ide2::fpc=${{ steps.cache-fpc.outcome }}/${{ steps.cache-fpc-macos-arm64.outcome }} third=${{ steps.cache-third.outcome }} funcmd=${{ steps.cache-funcmd.outcome }} build-linux=${{ steps.build-linux.outcome }} build-mac=${{ steps.build-mac.outcome }} publish=${{ steps.publish.outcome }}"
