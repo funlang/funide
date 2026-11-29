@@ -292,12 +292,14 @@ jobs:
           cp "$exe" "$asset"
           chmod +x "$asset"
           file "$asset"
-          # Only system libraries should be dynamic. libffi is part of
-          # libSystem on macOS; PCRE must be the static archive.
+          # Fun's own macOS binary also links /usr/lib/libpcre.0.dylib and
+          # /usr/lib/libffi.dylib; both ship with macOS. Reject only a
+          # Homebrew or /usr/local dependency, which would not exist on a
+          # stock Mac.
           otool -L "$asset"
-          bad="$(otool -L "$asset" | grep -E 'libpcre' || true)"
+          bad="$(otool -L "$asset" | grep -E 'libpcre|libffi' | grep -vE '/usr/lib/' || true)"
           if [ -n "$bad" ]; then
-            echo "::error title=portability::dynamic PCRE in the asset: $bad"
+            echo "::error title=portability::non-system PCRE/libffi in the asset: $bad"
             exit 1
           fi
           ./"$asset" --version
