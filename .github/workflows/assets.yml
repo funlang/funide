@@ -292,11 +292,12 @@ jobs:
           cp "$exe" "$asset"
           chmod +x "$asset"
           file "$asset"
-          # Only the system frameworks and libc++ should be dynamic; PCRE and
-          # libffi are linked into the binary.
+          # Only system libraries should be dynamic. libffi is part of
+          # libSystem on macOS; PCRE must be the static archive.
           otool -L "$asset"
-          if otool -L "$asset" | grep -E 'libpcre|libffi'; then
-            echo "::error title=portability::the asset depends on a host PCRE/libffi"
+          bad="$(otool -L "$asset" | grep -E 'libpcre' || true)"
+          if [ -n "$bad" ]; then
+            echo "::error title=portability::dynamic PCRE in the asset: $bad"
             exit 1
           fi
           ./"$asset" --version

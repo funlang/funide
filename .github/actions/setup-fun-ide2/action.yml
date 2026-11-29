@@ -209,11 +209,30 @@ runs:
         key: fun-third-${{ inputs.ref }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
 
     - name: Fetch third-party C sources
+      id: fetch-third
       shell: bash
       working-directory: fun
-      run: src/prj/fun/fetch-3rd-party.sh
+      run: |
+        set -e
+        log="$RUNNER_TEMP/fetch-third.log"
+        ok=0
+        for attempt in 1 2 3; do
+          if src/prj/fun/fetch-3rd-party.sh > "$log" 2>&1; then
+            ok=1
+            break
+          fi
+          echo "fetch attempt $attempt failed; retrying" >&2
+          sleep $((attempt * 5))
+        done
+        if [ "$ok" -ne 1 ]; then
+          tail -n 60 "$log"
+          echo "::error title=fetch-third::$(tail -n 30 "$log" | tr '\n' '|' | cut -c1-1500)" >&2
+          exit 1
+        fi
+        tail -n 5 "$log"
 
     - name: Verify the sources the IDE2 build needs
+      id: verify-third
       shell: bash
       run: |
         set -e
@@ -296,4 +315,4 @@ runs:
       if: always()
       shell: bash
       run: |
-        echo "::notice title=setup-fun-ide2::fpc=${{ steps.cache-fpc.outcome }}/${{ steps.cache-fpc-macos-arm64.outcome }} third=${{ steps.cache-third.outcome }} funcmd=${{ steps.cache-funcmd.outcome }} build-linux=${{ steps.build-linux.outcome }} build-mac=${{ steps.build-mac.outcome }} publish=${{ steps.publish.outcome }}"
+        echo "::notice title=setup-fun-ide2::fpc=${{ steps.cache-fpc.outcome }}/${{ steps.cache-fpc-macos-arm64.outcome }} third=${{ steps.cache-third.outcome }} fetch=${{ steps.fetch-third.outcome }} verify=${{ steps.verify-third.outcome }} funcmd=${{ steps.cache-funcmd.outcome }} build-linux=${{ steps.build-linux.outcome }} build-mac=${{ steps.build-mac.outcome }} publish=${{ steps.publish.outcome }}"
