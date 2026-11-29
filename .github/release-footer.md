@@ -18,6 +18,6 @@ after downloading.
 owned by fun-ui. Download it from
 <https://github.com/funlang/fun-ui/releases>, or run
 `src/ide2/fetch-host.sh` in a checkout to fetch and verify the right
-asset. fun-ui does not publish a Linux arm64 host yet, so on that
-platform use the browser host. The browser host needs only the
-fun-ui checkout.
+asset. fun-ui publishes the Linux host for x86_64 and arm64 and the
+universal macOS dylib; the browser host needs only the fun-ui
+checkout.

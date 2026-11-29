@@ -93,11 +93,12 @@ UOS 20 等较老的发行版上。macOS 附件由 setup action 在原生 arm64 �
 runner 上构建（`FUN_THREADS=1 make-macos.sh -dIDE2`）。
 
 浏览器宿主（`app.fun`）只需要这个附件；原生窗口（`app-desktop.fun`）还需要
-对应 fun-ui release 中的宿主库（Linux 为 `libui2webkitgtk-linux-x86_64.so`，
-macOS 为 `libui2wkwebview-macos-universal.dylib`）。不要在 funide 里重复
+对应 fun-ui release 中的宿主库（Linux 为 `libui2webkitgtk-linux-x86_64.so`
+或 `libui2webkitgtk-linux-arm64.so`，macOS 为
+`libui2wkwebview-macos-universal.dylib`）。不要在 funide 里重复
 附加这些文件，它们由 fun-ui 维护。`src/ide2/fetch-host.sh` 会下载对应平台
-的库并校验校验和。fun-ui 暂未发布 Linux arm64 原生宿主库，该平台请使用
-浏览器宿主。发布页：<https://github.com/funlang/fun-ui/releases>。
+的库并校验校验和。fun-ui 已同时提供 Linux x86_64/arm64 与 macOS 通用宿主库，
+三个原生窗口目标都可用。发布页：<https://github.com/funlang/fun-ui/releases>。
 
 用 `GITHUB_TOKEN` 创建的 release 不会触发新的 workflow，所以这一步做成
 release 运行内的 job，而不是单独的 workflow。附件缺失时，手动运行

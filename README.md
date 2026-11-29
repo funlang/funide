@@ -5,7 +5,7 @@ The **funide** IDE and editor tooling for the
 
 **English** (this file) · [简体中文](README.zh.md)
 
-- Version: **9.1.2**
+- Version: **9.1.3**
 - Website: <https://funlang.org>
 - License: MIT (see [LICENSE](LICENSE))
 
@@ -188,11 +188,11 @@ the path `app-desktop.fun` expects, and verifies the release checksum:
 
 ```sh
 src/ide2/fetch-host.sh                 # latest fun-ui release
-src/ide2/fetch-host.sh --tag v1.0.6    # a specific release
+src/ide2/fetch-host.sh --tag v1.0.7    # a specific release
 ```
 
-fun-ui has no Linux arm64 native host yet, so on that platform use the
-browser host. The interpreter itself is available for Linux arm64.
+Both Linux architectures are covered: `fetch-host.sh` picks
+`libui2webkitgtk-linux-x86_64.so` or `libui2webkitgtk-linux-arm64.so`.
 
 Build the debugger-enabled interpreter and run the browser host:
 

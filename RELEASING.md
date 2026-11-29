@@ -105,12 +105,13 @@ runners (`FUN_THREADS=1 make-macos.sh -dIDE2`).
 
 The browser host (`app.fun`) runs with that asset alone. The native window
 (`app-desktop.fun`) also needs `libui2webkitgtk.so` from the matching
-fun-ui release (`libui2webkitgtk-linux-x86_64.so` on Linux,
+fun-ui release (`libui2webkitgtk-linux-x86_64.so` or
+`libui2webkitgtk-linux-arm64.so` on Linux,
 `libui2wkwebview-macos-universal.dylib` on macOS). Do not attach those here:
 fun-ui owns them. `src/ide2/fetch-host.sh` downloads the right one and verifies
-its checksum. fun-ui does not publish a Linux arm64 native host yet, so use
-the browser host on that platform. Release page:
-<https://github.com/funlang/fun-ui/releases>.
+its checksum. fun-ui publishes the Linux host for x86_64 and arm64 as well as
+the universal macOS dylib, so the native window works on all three targets.
+Release page: <https://github.com/funlang/fun-ui/releases>.
 
 A release created with `GITHUB_TOKEN` does not trigger workflows on its own,
 which is why the build is a job of the release run rather than a separate

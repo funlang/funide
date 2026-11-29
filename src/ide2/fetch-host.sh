@@ -7,6 +7,7 @@
 # src/ide2/app-desktop.fun expects it:
 #
 #   Linux   libui2webkitgtk-linux-x86_64.so
+#           libui2webkitgtk-linux-arm64.so
 #           -> ../fun-ui/src/prj/lib.webkitgtk/libui2webkitgtk.so
 #   macOS   libui2wkwebview-macos-universal.dylib
 #           -> ../fun-ui/src/prj/lib.wkwebview/libui2wkwebview.dylib
@@ -17,7 +18,7 @@
 #
 # Usage:
 #   src/ide2/fetch-host.sh                 # latest fun-ui release
-#   src/ide2/fetch-host.sh --tag v1.0.6    # a specific release
+#   src/ide2/fetch-host.sh --tag v1.0.7    # a specific release
 #   src/ide2/fetch-host.sh --force         # replace an existing library
 #
 # Environment:
@@ -58,12 +59,8 @@ case "$os-$arch" in
         dest="$FUNUI/src/prj/lib.webkitgtk/libui2webkitgtk.so"
         ;;
     Linux-aarch64)
-        # fun-ui publishes no Linux arm64 native host yet, so the desktop
-        # window cannot be assembled here. The browser host needs no library.
-        echo "fetch-host: fun-ui has no Linux arm64 native window host yet." >&2
-        echo "Use the browser host on this platform: src/ide2/run.sh" >&2
-        echo "Track native hosts at https://github.com/funlang/fun-ui/releases" >&2
-        exit 1
+        asset="libui2webkitgtk-linux-arm64.so"
+        dest="$FUNUI/src/prj/lib.webkitgtk/libui2webkitgtk.so"
         ;;
     Darwin-arm64|Darwin-x86_64)
         asset="libui2wkwebview-macos-universal.dylib"
@@ -71,7 +68,7 @@ case "$os-$arch" in
         ;;
     *)
         echo "fetch-host: unsupported platform: $os $arch" >&2
-        echo "Supported: Linux x86_64, macOS arm64, macOS x86_64." >&2
+        echo "Supported: Linux x86_64/arm64, macOS arm64, macOS x86_64." >&2
         exit 1
         ;;
 esac

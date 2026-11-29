@@ -4,7 +4,7 @@
 
 [English](README.md) · **简体中文**（本文件）
 
-- 版本：**9.1.2**
+- 版本：**9.1.3**
 - 网站：<https://funlang.org>
 - 许可证：MIT，见 [LICENSE](LICENSE)
 
@@ -179,11 +179,11 @@ IDE 仅支持 Windows/VCL，因此没有 Linux 或 Free Pascal 目标。
 
 ```sh
 src/ide2/fetch-host.sh                 # 最新 fun-ui release
-src/ide2/fetch-host.sh --tag v1.0.6    # 指定版本
+src/ide2/fetch-host.sh --tag v1.0.7    # 指定版本
 ```
 
-fun-ui 暂未发布 Linux arm64 的原生宿主库，该平台请使用浏览器宿主；解释器本身
-已经提供 Linux arm64 版本。
+Linux 两个架构都已覆盖：`fetch-host.sh` 会按 `uname -m` 选择 x86_64 或 arm64
+的宿主库。
 
 编译调试版解释器并运行浏览器宿主：
 
