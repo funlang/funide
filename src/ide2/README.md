@@ -36,7 +36,10 @@ cd ../fun
 
 That adds `-dIDE2 -dFunThreads -dUseCThreads` and writes
 `fun/fun/funcmd-ide2`. The default build, its defines and its performance stay
-the same.
+the same. The Fun revision is pinned in [`fun-ref.txt`](fun-ref.txt); CI and
+the release asset build use the same revision. Every funide release also
+carries a prebuilt `funcmd-ide2-linux-x86_64` asset, so this step is only
+needed when building from source.
 
 ## Run
 

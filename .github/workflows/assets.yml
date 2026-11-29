@@ -1,0 +1,184 @@
+# Build funcmd-ide2 for a published release and attach it to the release.
+#
+# Why this lives in funide: Fun's own release pipeline ships the regular
+# funcmd and funcmd-mt, but not the IDE2 debugger build (FUN_IDE2=1). IDE2 is
+# the consumer of that binary, so this repository owns the asset.
+#
+#   funcmd-ide2-linux-x86_64        about 1 MiB ELF, Linux x86_64 (glibc)
+#
+# Place it in a Fun distribution as fun/funcmd-ide2, next to fun/lib, then run
+# IDE2 with `FUNCMD=.../fun/funcmd-ide2 src/ide2/run.sh`.
+#
+# The asset name carries no version: the release page already pins one.
+#
+# The build revision comes from src/ide2/fun-ref.txt at the release tag, so a
+# backfill uses the same Fun revision the tag was tested with. Pass fun_ref to
+# override it, which is also how a release tagged before that file existed can
+# be repaired.
+#
+# Called by release.yml right after it creates the release: a release created
+# with GITHUB_TOKEN does not trigger a second workflow run on its own, so the
+# build has to be part of the release run.
+#
+# Backfill runs: dispatch it with a tag, or push a change to this file on main,
+# which re-publishes the assets of the latest release. The second path repairs
+# a release whose assets failed without moving its tag.
+
+name: assets
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag to attach funcmd-ide2 to
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag to attach funcmd-ide2 to
+        required: true
+        type: string
+      fun_ref:
+        description: Fun revision override (default is src/ide2/fun-ref.txt at the tag)
+        required: false
+        type: string
+        default: ""
+  push:
+    branches: [main]
+    paths: ['.github/workflows/assets.yml']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: assets-${{ github.event_name }}-${{ inputs.tag || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    name: resolve tag
+    runs-on: ubuntu-24.04
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      fun_ref: ${{ steps.ref.outputs.fun_ref }}
+    steps:
+      - name: Resolve the release tag
+        id: tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          tag="$INPUT_TAG"
+          if [ -z "$tag" ]; then
+            tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          fi
+          test -n "$tag"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "::notice::publishing the IDE2 interpreter for $tag"
+
+      # The tag's pin is authoritative; the workflow ref (main, or the branch
+      # a manual dispatch runs from) is the fallback for tags cut before
+      # src/ide2/fun-ref.txt existed.
+      - name: Check out the workflow ref
+        uses: actions/checkout@v4
+
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+          path: rel
+
+      - name: Resolve the Fun revision
+        id: ref
+        working-directory: rel
+        env:
+          INPUT_REF: ${{ inputs.fun_ref }}
+        run: |
+          set -eu
+          ref="$INPUT_REF"
+          if [ -z "$ref" ] && [ -f src/ide2/fun-ref.txt ]; then
+            ref="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' src/ide2/fun-ref.txt | awk 'NF { print; exit }')"
+          fi
+          if [ -z "$ref" ] && [ -f ../src/ide2/fun-ref.txt ]; then
+            ref="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' ../src/ide2/fun-ref.txt | awk 'NF { print; exit }')"
+            echo "::notice::the tag has no src/ide2/fun-ref.txt; using the workflow ref's pin"
+          fi
+          if ! printf '%s' "$ref" | grep -Eq '^([0-9a-f]{40}|v[0-9].*)$'; then
+            echo "::error title=fun-ref::no valid Fun revision at ${{ steps.tag.outputs.tag }}; pass fun_ref explicitly" >&2
+            exit 1
+          fi
+          echo "fun_ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "::notice::building funcmd-ide2 from funlang/fun@$ref"
+
+  linux-x86_64:
+    name: linux-x86_64
+    needs: resolve
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      FUN_REF: ${{ needs.resolve.outputs.fun_ref }}
+    steps:
+      # Keep the workflow ref at the workspace root: that is where the local
+      # setup action and this workflow file live. The tag goes into rel/ so a
+      # manual dispatch can backfill a tag that predates this workflow.
+      - name: Check out the workflow ref
+        uses: actions/checkout@v4
+
+      - name: Check out the release tag
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.TAG }}
+          path: rel
+
+      - name: Set up Fun with IDE2
+        id: fun
+        uses: ./.github/actions/setup-fun-ide2
+        with:
+          ref: ${{ env.FUN_REF }}
+
+      - name: Smoke-test the debugger from the built tree
+        working-directory: rel
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: |
+          set -eu
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-headless.fun
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-step.fun
+
+      - name: Package the asset
+        run: |
+          set -eu
+          exe="${{ steps.fun.outputs.funcmd }}"
+          cp "$exe" funcmd-ide2-linux-x86_64
+          chmod +x funcmd-ide2-linux-x86_64
+          strip --strip-unneeded funcmd-ide2-linux-x86_64
+          # Only libc must be dynamic; the PCRE and libffi copies are static.
+          ldd funcmd-ide2-linux-x86_64
+          if ldd funcmd-ide2-linux-x86_64 | grep -E 'libpcre|libffi'; then
+            echo "::error title=portability::the asset depends on a host PCRE/libffi"
+            exit 1
+          fi
+          ./funcmd-ide2-linux-x86_64 --version
+          sha256sum funcmd-ide2-linux-x86_64 > funcmd-ide2-linux-x86_64.sha256
+
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release upload "$TAG" \
+            funcmd-ide2-linux-x86_64 \
+            funcmd-ide2-linux-x86_64.sha256 \
+            --clobber
+
+      - name: Upload the asset as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: funcmd-ide2-linux-x86_64
+          path: |
+            funcmd-ide2-linux-x86_64
+            funcmd-ide2-linux-x86_64.sha256
+          if-no-files-found: error

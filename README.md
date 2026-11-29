@@ -5,12 +5,13 @@ The **funide** IDE and editor tooling for the
 
 **English** (this file) · [简体中文](README.zh.md)
 
-- Version: **9.0**
+- Version: **9.1.1**
 - Website: <https://funlang.org>
 - License: MIT (see [LICENSE](LICENSE))
 
-This repository holds only the IDE layer: the Delphi/VCL desktop editor and
-the Fun TextMate grammar. The Fun language itself (interpreter, parser, runtime
+This repository holds only the IDE layer: the Delphi/VCL desktop editor, the
+cross-platform IDE2 prototype under `src/ide2`, and the Fun TextMate grammar.
+The Fun language itself (interpreter, parser, runtime
 library, regex) is **not** duplicated here; it is compiled from the neighbouring
 [`fun`](https://github.com/Funlang/fun) project, which is released separately.
 
@@ -23,6 +24,8 @@ library, regex) is **not** duplicated here; it is compiled from the neighbouring
   `regexsyntax.pas`, `fdsyntax.pas`), and resources.
 - [`src/prj/ide/`](src/prj/ide) — the Delphi project (`funide.dpr`,
   `funide.res`) and the Windows build scripts.
+- [`src/ide2/`](src/ide2) — IDE2, the cross-platform Monaco editor with the
+  Fun debugger bridge. See [`src/ide2/README.md`](src/ide2/README.md).
 - [`syntaxes/fun.tmLanguage.yaml`](syntaxes/fun.tmLanguage.yaml) — the Fun
   [TextMate](https://macromates.com/manual/en/language_grammars) grammar
   (`scopeName: source.fun`) used for syntax highlighting. It is derived from
@@ -37,6 +40,7 @@ library, regex) is **not** duplicated here; it is compiled from the neighbouring
 funide/
 ├── src/
 │   ├── ide/                  # IDE units (funide.exe)
+│   ├── ide2/                 # cross-platform Monaco IDE + debugger bridge
 │   └── prj/ide/              # funide.dpr + Windows build scripts
 └── syntaxes/
     └── fun.tmLanguage.yaml   # Fun TextMate grammar
@@ -151,6 +155,55 @@ Extra `dcc32` switches are passed through, e.g. `make-2009.bat -B`.
 | Windows 32-bit  | `src/prj/ide/make-2009.bat`             | Delphi 2009 |
 
 The IDE is Windows/VCL only, so there is no Linux or Free Pascal target.
+
+---
+
+## Cross-platform IDE2
+
+`src/ide2` is the new IDE: a Monaco page served through fun-ui's `Ui2Proxy`,
+with breakpoints, stepping and expression evaluation handled by a Fun worker
+thread. It needs an interpreter built with `-dIDE2`, which the regular Fun
+release does not ship. The Fun revision is pinned in
+[`src/ide2/fun-ref.txt`](src/ide2/fun-ref.txt):
+
+```text
+<workspace>/fun       # checked out at that revision
+<workspace>/fun-ui
+<workspace>/funide    # this repository
+```
+
+Build the debugger-enabled interpreter and run the browser host:
+
+```sh
+cd ../fun
+./src/prj/fun/make-linux-x86_64-ide2.sh
+cd ../funide
+src/ide2/run.sh
+```
+
+The build writes `fun/funcmd-ide2`. The same binary is attached to every
+release as `funcmd-ide2-linux-x86_64`, so an IDE2 checkout does not need an
+FPC toolchain. IDE2 currently has a Linux x86_64 build entry point in Fun;
+the legacy Delphi IDE described above is the Windows option.
+
+### Continuous integration and releases
+
+- `.github/workflows/ci.yml` builds `funcmd-ide2` from the pinned Fun revision
+  and runs both debugger smoke tests (`test-headless.fun`, `test-step.fun`).
+  A second job checks the page JavaScript and the vendored Monaco/z-data
+  assets without needing Fun.
+- Pushing an annotated `v*` tag runs `.github/workflows/release.yml`, which
+  creates the release from the tag annotation and attaches
+  `funcmd-ide2-linux-x86_64` plus its `.sha256`. The asset can be backfilled
+  with the `assets` workflow.
+- `funide.exe` cannot be built on GitHub-hosted runners (Delphi, SynEdit and
+  VirtualTrees are not available), and a bare exe is not a working install.
+  The Windows IDE ships in the official package,
+  [fun.zip](https://www.funlang.org/down/fun.zip), together with `fun.exe`,
+  `lib/` and the installer. Every release page links to it instead of
+  attaching a partial copy.
+
+See [RELEASING.md](RELEASING.md) for the full checklist.
 
 ---
 

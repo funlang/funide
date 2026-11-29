@@ -1,0 +1,142 @@
+# Check out Fun and build funcmd-ide2 (the debugger-enabled interpreter).
+#
+# The default funcmd from a Fun release does not carry the IDE2 debugger, and
+# Fun's release pipeline builds funcmd-ide2 only for its own CI. The IDE
+# ships this binary as its own release asset, so the same build is used by
+# .github/workflows/ci.yml and .github/workflows/assets.yml.
+#
+# Linux x86_64 only: src/prj/fun/make-linux-x86_64-ide2.sh is currently the
+# only build entry point that sets -dIDE2. Extend this action when Fun grows
+# equivalent macOS or Windows scripts.
+#
+# Outputs:
+#   funcmd   absolute path to funcmd-ide2
+#   fun_root absolute path to the Fun checkout's fun/ directory (contains lib/)
+
+name: setup-fun-ide2
+description: Check out and build the IDE2-enabled Fun interpreter
+
+inputs:
+  ref:
+    description: Fun git revision (40-char SHA or tag) that contains make-linux-x86_64-ide2.sh
+    required: true
+
+outputs:
+  funcmd:
+    description: Absolute path to funcmd-ide2
+    value: ${{ steps.paths.outputs.funcmd }}
+  fun_root:
+    description: Absolute path to the Fun runtime directory (contains lib/)
+    value: ${{ steps.paths.outputs.fun_root }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check that the runner is supported
+      shell: bash
+      run: |
+        if [ "$RUNNER_OS" != "Linux" ] || [ "$(uname -m)" != "x86_64" ]; then
+          echo "::error title=setup-fun-ide2::only Linux x86_64 has an IDE2 build script" >&2
+          exit 1
+        fi
+
+    - name: Check out Fun
+      uses: actions/checkout@v4
+      with:
+        repository: funlang/fun
+        ref: ${{ inputs.ref }}
+        path: fun
+
+    - name: Resolve Fun paths
+      id: paths
+      shell: bash
+      run: |
+        echo "fun_root=$GITHUB_WORKSPACE/fun/fun" >> "$GITHUB_OUTPUT"
+        echo "funcmd=$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" >> "$GITHUB_OUTPUT"
+
+    - name: Cache Free Pascal 3.2.2
+      id: cache-fpc
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/fpc-3.2.2
+          ~/.fpc.cfg
+        key: fpc-3.2.2-x86_64-linux-v1
+
+    - name: Install Free Pascal 3.2.2
+      if: steps.cache-fpc.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -e
+        cd "$RUNNER_TEMP"
+        curl -fsSL --retry 3 -o fpc.tar \
+          "https://downloads.sourceforge.net/project/freepascal/Linux/3.2.2/fpc-3.2.2.x86_64-linux.tar"
+        mkdir -p fpc && tar -xf fpc.tar -C fpc
+        cd fpc/fpc-3.2.2.*-linux
+        printf '%s\n\n\n\n\n\n\n\n\n\n' "$HOME/fpc-3.2.2" | ./install.sh
+
+    - name: Put fpc on PATH
+      shell: bash
+      run: echo "$HOME/fpc-3.2.2/bin" >> "$GITHUB_PATH"
+
+    - name: Cache third-party C sources
+      id: cache-third
+      uses: actions/cache@v4
+      with:
+        path: fun/src/3rd
+        key: fun-third-${{ inputs.ref }}-${{ hashFiles('fun/src/prj/fun/fetch-3rd-party.sh') }}
+
+    # The script leaves existing directories alone and only downloads what is
+    # missing, so running it on a cache hit is cheap and repairs a partial
+    # cache instead of silently building without regex or getapi.
+    - name: Fetch third-party C sources
+      shell: bash
+      working-directory: fun
+      run: src/prj/fun/fetch-3rd-party.sh
+
+    - name: Verify the sources the IDE2 build needs
+      shell: bash
+      run: |
+        set -e
+        test -f fun/src/3rd/pcre-8/pcre_compile.c
+        test -d fun/src/3rd/libffi
+
+    - name: Cache funcmd-ide2
+      id: cache-funcmd
+      uses: actions/cache@v4
+      with:
+        path: |
+          fun/src/prj/fun/funcmd-ide2
+          fun/fun/funcmd-ide2
+          fun/src/prj/fun/libtcc.so
+          fun/fun/libtcc.so
+        key: funcmd-ide2-${{ inputs.ref }}-linux-x86_64-v1
+
+    - name: Build funcmd-ide2
+      if: steps.cache-funcmd.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: fun/src/prj/fun
+      run: |
+        set -e
+        FUN_IDE2=1 ./make-linux-x86_64-ide2.sh > "$RUNNER_TEMP/build-fun-ide2.log" 2>&1 || {
+          tail -n 60 "$RUNNER_TEMP/build-fun-ide2.log"
+          exit 1
+        }
+        tail -n 8 "$RUNNER_TEMP/build-fun-ide2.log"
+
+    - name: Publish funcmd-ide2
+      shell: bash
+      working-directory: fun
+      run: |
+        set -e
+        if [ -f src/prj/fun/funcmd-ide2 ]; then
+          cp -f src/prj/fun/funcmd-ide2 fun/funcmd-ide2
+        fi
+        if [ -f src/prj/fun/libtcc.so ]; then
+          cp -f src/prj/fun/libtcc.so fun/libtcc.so
+        fi
+        if [ ! -x fun/funcmd-ide2 ]; then
+          echo "::error title=setup-fun-ide2::funcmd-ide2 was not built or restored" >&2
+          exit 1
+        fi
+        ./fun/funcmd-ide2 --version

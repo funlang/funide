@@ -1,0 +1,121 @@
+# Continuous integration for funide.
+#
+# funide has two halves with different toolchains:
+#
+#   - the legacy Delphi/VCL IDE (src/ide, src/prj/ide) is Windows-only. Its
+#     Delphi 2006/2009 toolchain, SynEdit and VirtualTrees are not available on
+#     GitHub-hosted runners, so it is built by hand. RELEASING.md covers it.
+#   - IDE2 (src/ide2) runs on the Fun interpreter built with -dIDE2. The Linux
+#     x86_64 job below builds that interpreter from the revision pinned in
+#     src/ide2/fun-ref.txt and runs the kernel-only debugger smoke tests.
+#
+# The static job does not need Fun. It catches syntax errors in the page
+# controller and verifies the vendored assets the page loads without a CDN.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-ide2:
+    name: linux-ide2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out funide
+        uses: actions/checkout@v4
+        with:
+          path: funide
+
+      - name: Resolve the Fun revision
+        id: fun_ref
+        working-directory: funide
+        run: |
+          set -eu
+          ref="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' src/ide2/fun-ref.txt | awk 'NF { print; exit }')"
+          if ! printf '%s' "$ref" | grep -Eq '^([0-9a-f]{40}|v[0-9].*)$'; then
+            echo "::error title=fun-ref::src/ide2/fun-ref.txt must pin a 40-char SHA or a v* tag (got: $ref)" >&2
+            exit 1
+          fi
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
+          echo "::notice::building funcmd-ide2 from funlang/fun@$ref"
+
+      - name: Set up Fun with IDE2
+        id: fun
+        uses: ./funide/.github/actions/setup-fun-ide2
+        with:
+          ref: ${{ steps.fun_ref.outputs.ref }}
+
+      - name: IDE2 headless smoke test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-headless.fun
+
+      - name: IDE2 step smoke test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step.fun
+
+      - name: Print the debugger version
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} --version
+
+  static:
+    name: static
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out funide
+        uses: actions/checkout@v4
+
+      - name: Check the page controller syntax
+        run: |
+          set -eu
+          node --check src/ide2/www/js/ide.js
+          node --check src/ide2/www/js/languages.js
+
+      - name: Verify the vendored page assets
+        run: |
+          set -eu
+          for f in \
+            src/ide2/www/index.html \
+            src/ide2/www/css/ide.css \
+            src/ide2/www/vendor/monaco/vs/loader.js \
+            src/ide2/www/vendor/monaco/vs/editor/editor.main.js \
+            src/ide2/www/vendor/monaco/vs/editor/editor.main.css \
+            src/ide2/www/vendor/z-data/z-data.min.js; do
+            test -s "$f" || {
+              echo "::error title=missing asset::$f is missing or empty"
+              exit 1
+            }
+          done
+
+      - name: Verify the Fun revision pin
+        run: |
+          set -eu
+          ref="$(sed -e 's/#.*//' -e 's/[[:space:]]//g' src/ide2/fun-ref.txt | awk 'NF { print; exit }')"
+          printf '%s' "$ref" | grep -Eq '^([0-9a-f]{40}|v[0-9].*)$' || {
+            echo "::error title=fun-ref::invalid pin: $ref"
+            exit 1
+          }
+          echo "pinned Fun revision: $ref"
+
+      - name: Check the Windows build scripts parse
+        run: |
+          set -eu
+          # No Delphi on the runner: only verify the batch files are present and
+          # reference the expected toolchain, so a rename does not go unnoticed.
+          for f in src/prj/ide/make-2006.bat src/prj/ide/make-2009.bat; do
+            test -s "$f"
+            grep -q 'funide -B' "$f"
+          done

@@ -4,11 +4,12 @@
 
 [English](README.md) · **简体中文**（本文件）
 
-- 版本：**9.0**
+- 版本：**9.1.1**
 - 网站：<https://funlang.org>
 - 许可证：MIT，见 [LICENSE](LICENSE)
 
-本仓库只维护 IDE 层：Delphi/VCL 桌面编辑器，以及 Fun 的 TextMate 语法文件。
+本仓库只维护 IDE 层：Delphi/VCL 桌面编辑器、`src/ide2` 下的跨平台 IDE2
+原型，以及 Fun 的 TextMate 语法文件。
 Fun 语言本体（解释器、解析器、运行时库、正则引擎）在此**不做副本**，它直接
 编译自相邻的 [`fun`](https://github.com/Funlang/fun) 项目，两者分开开源。
 
@@ -21,6 +22,8 @@ Fun 语言本体（解释器、解析器、运行时库、正则引擎）在此*
   `regexsyntax.pas`、`fdsyntax.pas`）及资源文件。
 - [`src/prj/ide/`](src/prj/ide) —— Delphi 工程（`funide.dpr`、`funide.res`）
   与 Windows 构建脚本。
+- [`src/ide2/`](src/ide2) —— IDE2：跨平台的 Monaco 编辑器与 Fun 调试桥，
+  见 [`src/ide2/README.md`](src/ide2/README.md)。
 - [`syntaxes/fun.tmLanguage.yaml`](syntaxes/fun.tmLanguage.yaml) —— Fun 的
   [TextMate](https://macromates.com/manual/en/language_grammars) 语法文件
   （`scopeName: source.fun`），由 Fun 实现的词法（`src/parse/bnf/lex.l`）、
@@ -34,6 +37,7 @@ Fun 语言本体（解释器、解析器、运行时库、正则引擎）在此*
 funide/
 ├── src/
 │   ├── ide/                  # IDE 单元（funide.exe）
+│   ├── ide2/                 # 跨平台 Monaco IDE 与调试桥
 │   └── prj/ide/              # funide.dpr + Windows 构建脚本
 └── syntaxes/
     └── fun.tmLanguage.yaml   # Fun TextMate 语法
@@ -144,6 +148,50 @@ make-2009.bat            # 或：make-2006.bat
 | Windows 32 位 | `src/prj/ide/make-2009.bat` | Delphi 2009 |
 
 IDE 仅支持 Windows/VCL，因此没有 Linux 或 Free Pascal 目标。
+
+---
+
+## 跨平台 IDE2
+
+`src/ide2` 是新版 IDE：Monaco 页面通过 fun-ui 的 `Ui2Proxy` 提供，断点、单步
+和表达式求值由 Fun 工作线程处理。它需要带 `-dIDE2` 的解释器，Fun 的常规
+发行版并不包含。Fun 版本固定在本仓库的
+[`src/ide2/fun-ref.txt`](src/ide2/fun-ref.txt)：
+
+```text
+<workspace>/fun       # 检出到该版本
+<workspace>/fun-ui
+<workspace>/funide    # 本仓库
+```
+
+编译调试版解释器并运行浏览器宿主：
+
+```sh
+cd ../fun
+./src/prj/fun/make-linux-x86_64-ide2.sh
+cd ../funide
+src/ide2/run.sh
+```
+
+构建产物是 `fun/funcmd-ide2`。同一个二进制也会作为
+`funcmd-ide2-linux-x86_64` 附加到每个 release，使用 IDE2 时不必再装 FPC
+工具链。目前 Fun 只为 Linux x86_64 提供 IDE2 构建入口；Windows 仍使用上面
+介绍的旧版 Delphi IDE。
+
+### CI 与自动发版
+
+- `.github/workflows/ci.yml` 按固定的 Fun 版本编译 `funcmd-ide2`，运行两个
+  调试器冒烟测试（`test-headless.fun`、`test-step.fun`）。另一个 job 检查页面
+  JavaScript 和随仓库附带的 Monaco/z-data 资源，不需要 Fun。
+- 推送带注解的 `v*` tag 会触发 `.github/workflows/release.yml`，用 tag 注解
+  创建 release，并附加 `funcmd-ide2-linux-x86_64` 及其 `.sha256`。附件可以用
+  `assets` workflow 补发。
+- `funide.exe` 无法在 GitHub 托管 runner 上构建（缺少 Delphi、SynEdit、
+  VirtualTrees），而且单独一个 exe 也不构成可用的安装。Windows IDE 随官网
+  完整包 [fun.zip](https://www.funlang.org/down/fun.zip) 发布，包内还有
+  `fun.exe`、`lib/` 和安装脚本。每个发布页只链接它，不再附加残缺副本。
+
+完整流程见 [RELEASING.zh.md](RELEASING.zh.md)。
 
 ---
 

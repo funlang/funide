@@ -1,0 +1,116 @@
+# Publish a GitHub release for an annotated version tag.
+#
+# Pushing a tag such as v9.2.0 creates the release from the tag annotation,
+# then appends a fixed footer that links the official Windows package.
+# RELEASING.md asks for an annotated tag with a summary; a lightweight or
+# title-only tag fails this job instead of publishing a blank page.
+#
+# The release run also builds funcmd-ide2 (the interpreter with the IDE2
+# debugger) from the Fun revision pinned in src/ide2/fun-ref.txt and attaches
+# it to the release. Fun's own releases do not carry that binary.
+#
+# The legacy Win32 IDE is not attached here. It needs Delphi 2006/2009,
+# SynEdit and VirtualTrees, which are not on GitHub-hosted runners, and a bare
+# funide.exe is not usable without fun.exe, lib/ and the installer. The
+# official Windows package is fun.zip on funlang.org, so every release notes
+# page links to it instead of carrying a second, partial copy.
+
+name: release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing annotated tag to publish
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out funide
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Publish the tag annotation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -eu
+          tag="${INPUT_TAG:-$GITHUB_REF_NAME}"
+
+          # Checkout compares the SHA of refs/tags/$tag with the commit SHA to
+          # decide whether the ref moved. For an annotated tag they differ, so
+          # it force-updates the local ref to a lightweight tag and the
+          # annotation is gone. Refetch the tag object from the remote.
+          git fetch --force --no-recurse-submodules origin "refs/tags/$tag:refs/tags/$tag"
+
+          if [ "$(git cat-file -t "refs/tags/$tag" 2>/dev/null || true)" != tag ]; then
+            echo "::error::$tag is missing or is not an annotated tag; write the summary with git tag -a" >&2
+            exit 1
+          fi
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "::notice::release $tag already exists; left unchanged"
+            exit 0
+          fi
+
+          # A tag object is headers, a blank line, then the annotation.
+          git cat-file -p "refs/tags/$tag" | sed -e '1,/^$/d' > "$RUNNER_TEMP/notes.md"
+
+          # Point Windows users at the official package. It contains the IDE,
+          # the runtime, lib/ and the installer; the GitHub release does not
+          # duplicate it.
+          cat >> "$RUNNER_TEMP/notes.md" <<'EOF'
+
+          ---
+
+          **Windows IDE:** download
+          [fun.zip](https://www.funlang.org/down/fun.zip) from funlang.org.
+          The package contains `funide.exe`, `fun.exe`, `lib/` and the
+          `fun-install.bat` installer; a bare `funide.exe` is not a complete
+          install.
+          EOF
+
+          # Prerelease tags (v9.2.0-rc1) are marked as such. Titles follow the
+          # existing releases: the tag name plus "released".
+          prerelease=""
+          case "$tag" in
+            *-*) prerelease="--prerelease" ;;
+          esac
+
+          gh release create "$tag" \
+            --verify-tag \
+            --title "$tag released" \
+            --notes-file "$RUNNER_TEMP/notes.md" \
+            ${prerelease:+"$prerelease"}
+
+          echo "::notice::published $tag"
+
+  # The IDE2 interpreter becomes a release asset so an IDE2 checkout does not
+  # need an FPC toolchain to debug a script. This is a reusable workflow rather
+  # than a separate run triggered by the release event: events created with
+  # GITHUB_TOKEN do not start new workflow runs.
+  assets:
+    name: ide2 interpreter
+    needs: release
+    permissions:
+      contents: write
+    uses: ./.github/workflows/assets.yml
+    with:
+      tag: ${{ inputs.tag || github.ref_name }}
