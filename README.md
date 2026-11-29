@@ -5,7 +5,7 @@ The **funide** IDE and editor tooling for the
 
 **English** (this file) · [简体中文](README.zh.md)
 
-- Version: **9.1.1**
+- Version: **9.1.2**
 - Website: <https://funlang.org>
 - License: MIT (see [LICENSE](LICENSE))
 
