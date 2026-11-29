@@ -220,7 +220,10 @@ runs:
     # -------------------------------------------------------- common steps ---
     # The script leaves existing directories alone and only downloads what is
     # missing, so running it on a cache hit is cheap and repairs a partial
-    # cache instead of silently building without regex or getapi.
+    # cache instead of silently building without regex or getapi. zlib is a
+    # Windows-only input (lib-zlib.fun); IDE2 does not compile it, so on the
+    # POSIX runners fetch only PCRE, TCC and libffi and a zlib.net outage
+    # cannot fail the build.
     - name: Cache third-party C sources
       id: cache-third
       continue-on-error: true
@@ -238,7 +241,11 @@ runs:
         log="$RUNNER_TEMP/fetch-third.log"
         ok=0
         for attempt in 1 2 3; do
-          if src/prj/fun/fetch-3rd-party.sh > "$log" 2>&1; then
+          if {
+            src/prj/fun/fetch-3rd-party.sh --pcre-only &&
+            src/prj/fun/fetch-3rd-party.sh --tcc-only &&
+            src/prj/fun/fetch-3rd-party.sh --ffi-only
+          } > "$log" 2>&1; then
             ok=1
             break
           fi
