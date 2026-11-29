@@ -77,7 +77,8 @@ The same run builds `funcmd-ide2` and attaches it to the release
 Fun's own releases do not contain this binary. The build uses the Fun
 revision from `src/ide2/fun-ref.txt` at the tag, so IDE2 and the debugger
 shipped with it stay in step. Put the asset in a Fun distribution as
-`fun/funcmd-ide2` next to `fun/lib`, then:
+`fun/funcmd-ide2` next to `fun/lib` (run `chmod +x` first: release downloads
+do not keep the executable bit), then:
 
 ```sh
 FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh

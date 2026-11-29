@@ -69,7 +69,8 @@ git push origin vX.Y.Z
 
 Fun 自己的发版不包含这个二进制。构建使用 tag 中
 `src/ide2/fun-ref.txt` 固定的 Fun 版本，保证 IDE2 与随附的调试器一致。
-把它放进 Fun 发行目录的 `fun/funcmd-ide2`（与 `fun/lib` 同级），然后：
+把它放进 Fun 发行目录的 `fun/funcmd-ide2`（与 `fun/lib` 同级；下载后先
+`chmod +x`，release 下载不会保留可执行位），然后：
 
 ```sh
 FUNCMD=/path/to/fun/fun/funcmd-ide2 src/ide2/run.sh

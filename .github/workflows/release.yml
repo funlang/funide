@@ -85,6 +85,9 @@ jobs:
           The package contains `funide.exe`, `fun.exe`, `lib/` and the
           `fun-install.bat` installer; a bare `funide.exe` is not a complete
           install.
+
+          **Linux IDE2:** `funcmd-ide2-linux-x86_64` (glibc 2.17 baseline) and
+          its `.sha256` are attached. Run `chmod +x` after downloading.
           EOF
 
           # Prerelease tags (v9.2.0-rc1) are marked as such. Titles follow the
