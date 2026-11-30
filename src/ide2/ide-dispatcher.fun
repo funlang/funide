@@ -6,6 +6,8 @@
 // strings between the page and the worker handle.
 
 use '../../../fun-ui/fun/lib/lib-fd-dispatcher.fun';
+use '../../../fun/fun/lib/fs.fun';
+use '../../../fun/fun/lib/lib-host.fun';
 
 var gWorker = nil;
 var gPath = '';
@@ -25,6 +27,78 @@ end fun;
 class IdeDispatcher = FdDispatcher()
   fun fd_info(args)
     result = new [service: 'fun-ide2', status: 'connected', version: '0.1'];
+  end fun;
+
+  // Project files. The page is served from localhost, so the host can read
+  // and write the working tree: that is what makes `use` see editor buffers
+  // and what gives the page canonical paths for breakpoints.
+  fun fd_read(args)
+    var path = argAt(args, 0, '');
+    if path = '' then
+      result = new [ok: false, err: 'path is empty'];
+      return;
+    end if;
+    try
+      var full = HostFullPath(path);
+      result = new [ok: true, path: full, text: full.load()];
+    except
+      result = new [ok: false, err: '' & @];
+    end try;
+  end fun;
+
+  fun fd_write(args)
+    var path = argAt(args, 0, '');
+    var text = argAt(args, 1, '');
+    if path = '' then
+      result = new [ok: false, err: 'path is empty'];
+      return;
+    end if;
+    try
+      var full = HostFullPath(path);
+      // 10056 = UTF-8 without a BOM, the encoding the parser expects.
+      full.save(text, 10056, false);
+      result = new [ok: true, path: full];
+    except
+      result = new [ok: false, err: '' & @];
+    end try;
+  end fun;
+
+  fun fd_mkdir(args)
+    var path = argAt(args, 0, '');
+    if path = '' then
+      result = new [ok: false, err: 'path is empty'];
+      return;
+    end if;
+    try
+      var full = HostFullPath(path);
+      fs.mkdirAll(full);
+      result = new [ok: true, path: full];
+    except
+      result = new [ok: false, err: '' & @];
+    end try;
+  end fun;
+
+  fun fd_list(args)
+    var path = argAt(args, 0, '.');
+    if path = '' then path = '.'; end if;
+    try
+      var full = HostFullPath(path);
+      var dirs = new [];
+      var files = new [];
+      for name in fs.list(full) do
+        if name <> '' and name[0] <> '.' then
+          var child = PathJoin([full, name]);
+          if fs.isDir(child) then
+            dirs.@add(name);
+          else
+            files.@add(name);
+          end if;
+        end if;
+      end do;
+      result = new [ok: true, path: full, dirs: dirs, files: files];
+    except
+      result = new [ok: false, err: '' & @];
+    end try;
   end fun;
 
   fun fd_state(args)
@@ -62,6 +136,11 @@ class IdeDispatcher = FdDispatcher()
       return;
     end if;
 
+    // One canonical spelling for the module, breakpoints and the page.
+    try
+      path = HostFullPath(path);
+    except
+    end try;
     gPath = path;
     gWorker = 'Worker'.debug(source, path, '', '', bps);
     result = new [ok: true, path: path, state: gWorker.dbgState()];

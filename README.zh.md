@@ -191,6 +191,9 @@ Linux 两个架构都已覆盖：`fetch-host.sh` 会按 `uname -m` 选择 x86_64
 cd ../fun
 # Linux（x86_64 或 arm64；脚本只传 -Tlinux）：
 ./src/prj/fun/make-linux-x86_64-ide2.sh
+# Windows（64 位，在 Windows 命令行中）：
+#   src\prj\fun\make-win64-ide2.bat
+#   -> funcmd-ide2.exe
 # macOS（Fun 暂未提供 FUN_IDE2 入口；worker 构建加 -dIDE2 是同一组宏）：
 FUN_THREADS=1 ./src/prj/fun/make-macos.sh -dIDE2
 cd ../funide
@@ -200,14 +203,16 @@ src/ide2/run.sh
 构建产物是 `fun/funcmd-ide2`。同一个二进制也会作为
 `funcmd-ide2-linux-x86_64`、`funcmd-ide2-linux-arm64`、
 `funcmd-ide2-macos-arm64` 或 `funcmd-ide2-macos-x86_64` 附加到每个 release，
-使用 IDE2 时不必再装 FPC 工具链。Windows 仍使用上面介绍的旧版 Delphi IDE。
+使用 IDE2 时不必再装 FPC 工具链。Windows 上页面通过 fun-ui 的 `Ui2Proxy`
+窗口运行；旧版 Delphi IDE 仍然独立可用。
 
 ### CI 与自动发版
 
 - `.github/workflows/ci.yml` 在 Linux（x86_64、arm64）与 macOS（arm64、
-  Intel）上按固定的 Fun 版本编译 `funcmd-ide2`，运行两个调试器冒烟测试
-  （`test-headless.fun`、`test-step.fun`）。另一个 job 检查页面 JavaScript
-  和随仓库附带的 Monaco/z-data 资源，不需要 Fun。
+  Intel）上按固定的 Fun 版本编译 `funcmd-ide2`，运行原有的调试器冒烟测试
+  （`test-headless.fun`、`test-step.fun`）。递归 Step Over 和 `use` 模块
+  断点用例可本地运行，等下次提升 Fun 版本时一并加入 CI。另一个 job 检查
+  页面 JavaScript 和随仓库附带的 Monaco/z-data 资源，不需要 Fun。
 - 推送带注解的 `v*` tag 会触发 `.github/workflows/release.yml`，用 tag 注解
   创建 release，并附加 `funcmd-ide2-linux-x86_64`、
   `funcmd-ide2-linux-arm64`、`funcmd-ide2-macos-arm64`、

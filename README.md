@@ -200,6 +200,9 @@ Build the debugger-enabled interpreter and run the browser host:
 cd ../fun
 # Linux (x86_64 or arm64; the script only passes -Tlinux):
 ./src/prj/fun/make-linux-x86_64-ide2.sh
+# Windows (64-bit, from a Windows shell):
+#   src\prj\fun\make-win64-ide2.bat
+#   -> funcmd-ide2.exe
 # macOS (Fun has no FUN_IDE2 entry point there yet; the worker build plus
 # -dIDE2 is the same define set):
 FUN_THREADS=1 ./src/prj/fun/make-macos.sh -dIDE2
@@ -210,16 +213,17 @@ src/ide2/run.sh
 The build writes `fun/funcmd-ide2`. The same binary is attached to every
 release as `funcmd-ide2-linux-x86_64`, `funcmd-ide2-linux-arm64`,
 `funcmd-ide2-macos-arm64`, or `funcmd-ide2-macos-x86_64`, so an IDE2 checkout
-does not need an FPC toolchain. The legacy Delphi IDE described above is the
-Windows option.
+does not need an FPC toolchain. On Windows the page runs through fun-ui's
+`Ui2Proxy` window; the legacy Delphi IDE is still available separately.
 
 ### Continuous integration and releases
 
 - `.github/workflows/ci.yml` builds `funcmd-ide2` on Linux (x86_64 and arm64)
-  and macOS (arm64 and Intel) from the pinned Fun revision and runs both
-  debugger smoke tests (`test-headless.fun`, `test-step.fun`). A separate job
-  checks the page JavaScript and the vendored Monaco/z-data assets without
-  needing Fun.
+  and macOS (arm64 and Intel) from the pinned Fun revision and runs the
+  original debugger smoke tests (`test-headless.fun`, `test-step.fun`). The
+  recursion Step Over and multi-file tests run locally; add them to the CI job
+  together with the next Fun revision bump. A separate job checks the page
+  JavaScript and the vendored Monaco/z-data assets without needing Fun.
 - Pushing an annotated `v*` tag runs `.github/workflows/release.yml`, which
   creates the release from the tag annotation and attaches
   `funcmd-ide2-linux-x86_64`, `funcmd-ide2-linux-arm64`,

@@ -67,10 +67,15 @@
 
   <main class="workspace">
     <section class="editor-pane">
+      <div id="tabs" class="tabs"></div>
       <div id="editor"></div>
     </section>
 
     <aside class="side-pane">
+      <section class="panel files">
+        <h2>Files <span id="dir" class="dir"></span></h2>
+        <div id="filelist" class="filelist"><div class="muted">loading...</div></div>
+      </section>
       <section class="panel">
         <h2>Call stack</h2>
         <div id="stack" class="stack"><div class="muted">not running</div></div>

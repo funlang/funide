@@ -6,9 +6,14 @@
 //   state()                -> idle/running/paused/done/error/stopped
 //   cmd(command)           -> continue/into/over/out/stop/eval<TAB>...
 //   bp(path, line, on)
+//   read(path)             -> { ok, path, text }
+//   write(path, text)      -> { ok, path }
+//   mkdir(path)            -> { ok, path }
+//   list(path)             -> { ok, path, dirs, files }
 //
 // Runtime inspection and expression evaluation happen on the worker thread;
-// this file only renders the events.
+// this file only renders events. Files are opened through the host so the
+// page gets the same canonical path the kernel uses for breakpoints.
 
 (function (global) {
   'use strict';
@@ -36,9 +41,11 @@ end fun;
 ?. greet('Fun');
 `;
 
-  var KEY_CONTENT = 'fun-ide2:content';
   var KEY_PATH = 'fun-ide2:path';
+  var KEY_TABS = 'fun-ide2:tabs';
+  var KEY_DIR = 'fun-ide2:dir';
   var KEY_THEME = 'fun-ide2:theme';
+  var KEY_CONTENT = 'fun-ide2:content';   // legacy single-buffer key
 
   var IDE = {
     editor: null,
@@ -46,17 +53,26 @@ end fun;
     state: 'idle',
     active: false,
     path: '',
-    bps: new Map(),          // path -> Set(line)
-    bpIds: [],
-    curIds: [],
+    dir: '',
+    tabs: [],
+    tabByPath: new Map(),
+    curFile: '',
+    curLine: 0,
     evalSeq: 0,
+    pendingEval: '',
     polling: false,
-    timer: null
+    timer: null,
+    bootPath: '',
+    suppressDirty: false
   };
 
   function el(id) { return document.getElementById(id); }
   function storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function storageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+  function storageDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function textKey(p) { return 'fun-ide2:file:' + p; }
+  function dirtyKey(p) { return 'fun-ide2:dirty:' + p; }
 
   function message(text) {
     var m = el('message');
@@ -80,6 +96,17 @@ end fun;
     } catch (e) {
       return Promise.reject(e);
     }
+  }
+
+  function basename(p) {
+    var i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
+    return i >= 0 ? p.slice(i + 1) : p;
+  }
+
+  function joinPath(dir, name) {
+    if (!dir || dir === '.') return name;
+    var last = dir.charAt(dir.length - 1);
+    return last === '/' || last === '\\' ? dir + name : dir + '/' + name;
   }
 
   function setState(st) {
@@ -110,66 +137,225 @@ end fun;
     out.scrollTop = out.scrollHeight;
   }
 
-  function basename(p) {
-    var i = Math.max(p.lastIndexOf('/'), p.lastIndexOf('\\'));
-    return i >= 0 ? p.slice(i + 1) : p;
+  // ------------------------------------------------------------------ tabs
+
+  function activeTab() {
+    return IDE.tabByPath.get(IDE.path) || null;
   }
 
-  function currentBps() {
-    var set = IDE.bps.get(IDE.path);
-    if (!set) { set = new Set(); IDE.bps.set(IDE.path, set); }
-    return set;
+  function rememberTabs() {
+    storageSet(KEY_TABS, JSON.stringify(IDE.tabs.map(function (t) { return t.path; })));
   }
+
+  function persistTab(tab) {
+    storageSet(textKey(tab.path), tab.model.getValue());
+    if (tab.dirty) storageSet(dirtyKey(tab.path), '1');
+    else storageDel(dirtyKey(tab.path));
+  }
+
+  function markDirty(tab) {
+    if (!tab.dirty) {
+      tab.dirty = true;
+      renderTabs();
+    }
+  }
+
+  function schedulePersist(tab) {
+    clearTimeout(tab.saveTimer);
+    tab.saveTimer = setTimeout(function () { persistTab(tab); }, 250);
+  }
+
+  function newTab(path, text, model) {
+    var tab = {
+      path: path,
+      model: model || IDE.monaco.editor.createModel(text, 'fun', IDE.monaco.Uri.file(path)),
+      view: null,
+      dirty: false,
+      bps: new Set(),
+      bpIds: [],
+      curIds: [],
+      saveTimer: null
+    };
+    tab.model.onDidChangeContent(function () {
+      if (!IDE.suppressDirty) {
+        markDirty(tab);
+        schedulePersist(tab);
+      }
+    });
+    IDE.tabs.push(tab);
+    IDE.tabByPath.set(path, tab);
+    rememberTabs();
+    renderTabs();
+    return tab;
+  }
+
+  function rekeyTab(tab, path) {
+    if (tab.path === path) return tab;
+    var wasActive = IDE.path === tab.path;
+    IDE.tabByPath.delete(tab.path);
+    storageDel(textKey(tab.path));
+    storageDel(dirtyKey(tab.path));
+    tab.path = path;
+    IDE.tabByPath.set(path, tab);
+    if (wasActive) {
+      IDE.path = path;
+      el('path').value = path;
+      storageSet(KEY_PATH, path);
+    }
+    rememberTabs();
+    renderTabs();
+    return tab;
+  }
+
+  function closeTab(path) {
+    var tab = IDE.tabByPath.get(path);
+    if (!tab) return;
+    if (tab.dirty && !confirm('Close ' + basename(path) + ' without saving?')) return;
+    var index = IDE.tabs.indexOf(tab);
+    IDE.tabs.splice(index, 1);
+    IDE.tabByPath.delete(path);
+    storageDel(textKey(path));
+    storageDel(dirtyKey(path));
+    var model = tab.model;
+    if (IDE.path === path) {
+      var next = IDE.tabs[Math.min(index, IDE.tabs.length - 1)];
+      IDE.path = '';
+      if (next) activateTab(next.path);
+      else {
+        IDE.editor.setModel(null);
+        el('path').value = '';
+      }
+    }
+    if (model) model.dispose();
+    rememberTabs();
+    renderTabs();
+  }
+
+  function saveView(tab) {
+    if (tab && IDE.editor && IDE.editor.getModel() === tab.model) {
+      tab.view = IDE.editor.saveViewState();
+    }
+  }
+
+  function activateTab(path) {
+    var tab = IDE.tabByPath.get(path);
+    if (!tab) return false;
+    var old = activeTab();
+    if (old && old !== tab) saveView(old);
+    IDE.suppressDirty = true;
+    IDE.editor.setModel(tab.model);
+    IDE.suppressDirty = false;
+    if (tab.view) IDE.editor.restoreViewState(tab.view);
+    IDE.path = path;
+    el('path').value = path;
+    storageSet(KEY_PATH, path);
+    renderTabs();
+    renderBreakpoints();
+    renderCurrentLine();
+    IDE.editor.focus();
+    return true;
+  }
+
+  function renderTabs() {
+    var box = el('tabs');
+    if (!box) return;
+    box.textContent = '';
+    IDE.tabs.forEach(function (tab) {
+      var item = document.createElement('div');
+      item.className = 'tab' + (tab.path === IDE.path ? ' active' : '');
+      item.title = tab.path;
+      var name = document.createElement('span');
+      name.textContent = basename(tab.path);
+      item.appendChild(name);
+      if (tab.dirty) {
+        var dot = document.createElement('span');
+        dot.className = 'dirty';
+        dot.textContent = '\u25cf';
+        item.appendChild(dot);
+      }
+      var close = document.createElement('button');
+      close.className = 'close';
+      close.textContent = '\u00d7';
+      close.title = 'Close';
+      close.onclick = function (e) { e.stopPropagation(); closeTab(tab.path); };
+      item.appendChild(close);
+      item.onclick = function () { activateTab(tab.path); };
+      box.appendChild(item);
+    });
+  }
+
+  // ----------------------------------------------------------- breakpoints
 
   function renderBreakpoints() {
-    if (!IDE.editor || !IDE.monaco) return;
-    var set = IDE.bps.get(IDE.path) || new Set();
+    var tab = activeTab();
+    if (!IDE.editor || !IDE.monaco || !tab) return;
     var decos = [];
-    set.forEach(function (line) {
+    tab.bps.forEach(function (line) {
       decos.push({
         range: new IDE.monaco.Range(line, 1, line, 1),
         options: { glyphMarginClassName: 'bp-glyph', stickiness: 1 }
       });
     });
-    IDE.bpIds = IDE.editor.deltaDecorations(IDE.bpIds, decos);
+    // Model-level decorations survive tab switches and only touch this file.
+    tab.bpIds = tab.model.deltaDecorations(tab.bpIds, decos);
   }
 
   function clearCurrentLine() {
-    if (!IDE.editor) return;
-    IDE.curIds = IDE.editor.deltaDecorations(IDE.curIds, []);
+    IDE.tabs.forEach(function (tab) {
+      if (tab.curIds.length > 0) {
+        tab.curIds = tab.model.deltaDecorations(tab.curIds, []);
+      }
+    });
+    IDE.curLine = 0;
   }
 
-  function setCurrentLine(line) {
-    if (!IDE.editor || !IDE.monaco) return;
-    IDE.curIds = IDE.editor.deltaDecorations(IDE.curIds, [{
-      range: new IDE.monaco.Range(line, 1, line, 1),
+  function applyCurrentLine() {
+    var tab = activeTab();
+    if (!IDE.editor || !IDE.monaco || !tab || !IDE.curLine) return;
+    tab.curIds = tab.model.deltaDecorations(tab.curIds, [{
+      range: new IDE.monaco.Range(IDE.curLine, 1, IDE.curLine, 1),
       options: {
         isWholeLine: true,
         className: 'current-line',
         glyphMarginClassName: 'current-arrow'
       }
     }]);
-    IDE.editor.revealLineInCenterIfOutsideViewport(line);
+    IDE.editor.revealLineInCenterIfOutsideViewport(IDE.curLine);
+  }
+
+  function renderCurrentLine() {
+    if (!IDE.curLine) return;
+    if (activeTab() && IDE.path === IDE.curFile) applyCurrentLine();
+  }
+
+  function setPausedLine(file, line) {
+    clearCurrentLine();
+    IDE.curFile = file || IDE.path;
+    IDE.curLine = line || 0;
+    if (IDE.curFile && IDE.curFile === IDE.path) applyCurrentLine();
   }
 
   function toggleBreakpoint(line) {
-    var set = currentBps();
-    var on = !set.has(line);
-    if (on) set.add(line); else set.delete(line);
+    var tab = activeTab();
+    if (!tab) return;
+    if (tab.bps.has(line)) tab.bps.delete(line);
+    else tab.bps.add(line);
     renderBreakpoints();
     if (IDE.active) {
-      callFun('bp', IDE.path, line, on ? 1 : 0).catch(function () {});
+      callFun('bp', tab.path, line, tab.bps.has(line) ? 1 : 0).catch(function () {});
     }
-    message((on ? 'Breakpoint ' : 'Removed breakpoint ') + line);
+    message((tab.bps.has(line) ? 'Breakpoint ' : 'Removed breakpoint ') + line);
   }
 
-  function breakpointsText(path) {
-    var set = IDE.bps.get(path);
-    if (!set || set.size === 0) return '';
+  function breakpointsText() {
     var out = '';
-    set.forEach(function (line) { out += path + '\t' + line + '\n'; });
+    IDE.tabs.forEach(function (tab) {
+      tab.bps.forEach(function (line) { out += tab.path + '\t' + line + '\n'; });
+    });
     return out;
   }
+
+  // --------------------------------------------------------------- console
 
   function renderStack(frames) {
     var box = el('stack');
@@ -194,14 +380,8 @@ end fun;
       row.appendChild(where);
       row.title = (f.file || '') + ':' + (f.line || 0);
       row.onclick = function () {
-        if (!IDE.editor || !f.line) return;
-        if (f.file && IDE.path && f.file !== IDE.path) {
-          message('Only the active file is shown in this prototype');
-          return;
-        }
-        IDE.editor.setPosition({ lineNumber: f.line, column: 1 });
-        IDE.editor.revealLineInCenter(f.line);
-        IDE.editor.focus();
+        if (!f.line) return;
+        openLocation(f.file, f.line);
       };
       box.appendChild(row);
     });
@@ -212,14 +392,12 @@ end fun;
     switch (ev.type) {
       case 'started':
         if (ev.file) {
-          var old = IDE.path;
-          if (old !== ev.file) {
-            var set = IDE.bps.get(old);
-            if (set) IDE.bps.set(ev.file, set);
-            IDE.path = ev.file;
-            el('path').value = ev.file;
-            renderBreakpoints();
+          if (IDE.path !== ev.file) {
+            if (IDE.tabByPath.has(ev.file)) activateTab(ev.file);
+            else openPath(ev.file, { silent: true });
           }
+          el('path').value = ev.file;
+          renderBreakpoints();
         }
         appendOutput('[started ' + basename(ev.file || '') + ':' + ev.line + ', breakpoints=' + ev.breakpoints + ']\n');
         setState('running');
@@ -227,11 +405,13 @@ end fun;
       case 'paused':
         setState('paused');
         renderStack(ev.stack || []);
-        if (ev.line) setCurrentLine(ev.line);
-        if (ev.file && ev.file !== IDE.path) {
-          message('Paused in ' + basename(ev.file));
-        }
+        setPausedLine(ev.file, ev.line);
         el('location').textContent = basename(ev.file || '') + ':' + ev.line;
+        if (ev.file && ev.file !== IDE.path) {
+          openLocation(ev.file, ev.line);
+        } else if (ev.line) {
+          applyCurrentLine();
+        }
         break;
       case 'resumed':
         setState('running');
@@ -241,8 +421,10 @@ end fun;
         appendOutput(ev.text || '');
         break;
       case 'eval':
-        el('evalout').textContent = ev.value === undefined ? '' : String(ev.value);
-        el('evalout').classList.remove('muted');
+        if (!IDE.pendingEval || ev.id === IDE.pendingEval) {
+          el('evalout').textContent = ev.value === undefined ? '' : String(ev.value);
+          el('evalout').classList.remove('muted');
+        }
         break;
       case 'done':
         setState('done');
@@ -258,8 +440,6 @@ end fun;
         setState('error');
         clearCurrentLine();
         appendOutput('\n[error] ' + (ev.message || '') + '\n');
-        break;
-      case 'breakpoints':
         break;
       default:
         break;
@@ -283,9 +463,7 @@ end fun;
       handleEvents(raw);
       return callFun('state');
     }).then(function (st) {
-      if (st) {
-        if (st !== IDE.state || st === 'paused') setState(st);
-      }
+      if (st && (st !== IDE.state || st === 'paused')) setState(st);
     }).catch(function () {
       el('bridge').textContent = 'bridge: offline';
     }).then(function () {
@@ -293,15 +471,149 @@ end fun;
     });
   }
 
+  // ---------------------------------------------------------------- files
+
+  function openPath(path, opts) {
+    opts = opts || {};
+    if (!path) return Promise.reject(new Error('empty path'));
+    var existing = IDE.tabByPath.get(path);
+    if (existing && !opts.reload) {
+      if (!opts.silent) activateTab(path);
+      return Promise.resolve(path);
+    }
+    return callFun('read', path).then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.err) || 'cannot read ' + path);
+      var canonical = r.path || path;
+      var tab = IDE.tabByPath.get(canonical) || existing;
+      if (tab) {
+        rekeyTab(tab, canonical);
+        if (!tab.dirty) {
+          if (tab.model.getValue() !== r.text) {
+            IDE.suppressDirty = true;
+            tab.model.setValue(r.text);
+            IDE.suppressDirty = false;
+          }
+          tab.dirty = false;
+          persistTab(tab);
+        }
+      } else {
+        tab = newTab(canonical, r.text);
+      }
+      if (!opts.silent) activateTab(tab.path);
+      return tab.path;
+    });
+  }
+
+  function openLocation(path, line) {
+    if (!path) return;
+    var tab = IDE.tabByPath.get(path);
+    if (tab) {
+      activateTab(path);
+      IDE.editor.setPosition({ lineNumber: line, column: 1 });
+      IDE.editor.revealLineInCenter(line);
+      IDE.editor.focus();
+      return;
+    }
+    openPath(path, { silent: true }).then(function (canonical) {
+      activateTab(canonical);
+      IDE.editor.setPosition({ lineNumber: line, column: 1 });
+      IDE.editor.revealLineInCenter(line);
+      IDE.editor.focus();
+    }).catch(function (e) {
+      message('Cannot open ' + path + ': ' + e.message);
+    });
+  }
+
+  function saveTab(tab) {
+    if (!tab) return Promise.resolve(false);
+    return callFun('write', tab.path, tab.model.getValue()).then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.err) || 'write failed');
+      tab.dirty = false;
+      if (r.path && r.path !== tab.path) rekeyTab(tab, r.path);
+      persistTab(tab);
+      renderTabs();
+      return true;
+    });
+  }
+
+  function saveAll() {
+    var dirty = IDE.tabs.filter(function (t) { return t.dirty; });
+    if (dirty.length === 0) return Promise.resolve(0);
+    return Promise.all(dirty.map(function (t) {
+      return saveTab(t).catch(function (e) {
+        message('Save failed for ' + basename(t.path) + ': ' + e.message);
+        return false;
+      });
+    })).then(function (xs) {
+      return xs.filter(Boolean).length;
+    });
+  }
+
+  function saveActive() {
+    var tab = activeTab();
+    if (!tab) return;
+    saveTab(tab).then(function () { message('saved ' + basename(tab.path)); })
+      .catch(function (e) { message('save failed: ' + e.message); });
+  }
+
+  function loadDir(dir) {
+    callFun('list', dir || '.').then(function (r) {
+      if (!r || r.ok === false) throw new Error((r && r.err) || 'cannot list ' + dir);
+      IDE.dir = r.path;
+      storageSet(KEY_DIR, IDE.dir);
+      renderFiles(r.path, r.dirs || [], r.files || []);
+    }).catch(function (e) {
+      el('filelist').textContent = e.message;
+    });
+  }
+
+  function renderFiles(dir, dirs, files) {
+    var box = el('filelist');
+    box.textContent = '';
+    el('dir').textContent = dir;
+    el('dir').title = dir;
+
+    function entry(name, isDir) {
+      var row = document.createElement('div');
+      row.className = 'entry' + (isDir ? ' dir' : '');
+      row.textContent = (isDir ? '\u25b8 ' : '  ') + name;
+      row.title = name;
+      row.onclick = function () {
+        if (isDir) loadDir(joinPath(dir, name));
+        else openPath(joinPath(dir, name)).catch(function (e) { message(e.message); });
+      };
+      box.appendChild(row);
+    }
+
+    // Hidden entries are filtered by the host; keep a parent entry so a
+    // project can be browsed without typing paths.
+    var parent = dir.replace(/[\\/]+$/, '');
+    var up = parent.replace(/[\\/][^\\/]*$/, '');
+    if (up && up !== parent && up !== dir) entry('..', true);
+    dirs.forEach(function (name) { entry(name, true); });
+    files.forEach(function (name) { entry(name, false); });
+    if (dirs.length === 0 && files.length === 0) {
+      var none = document.createElement('div');
+      none.className = 'muted';
+      none.textContent = 'empty';
+      box.appendChild(none);
+    }
+  }
+
+  // ------------------------------------------------------------------ run
+
   function run() {
     if (IDE.active) { message('Stop the current session first'); return; }
-    if (!IDE.editor) return;
-    var path = (el('path').value || '').trim() || 'src/ide2/demo.fun';
-    IDE.path = path;
-    storageSet(KEY_PATH, IDE.path);
-    storageSet(KEY_CONTENT, IDE.editor.getValue());
-    var source = IDE.editor.getValue();
-    var bps = breakpointsText(path);
+    var tab = activeTab();
+    if (!tab && !IDE.editor) return;
+    if (!tab) {
+      message('Open a file first');
+      return;
+    }
+    // The tab path is canonical; the text field is only for opening files.
+    var path = tab.path;
+    if (!path) { message('Set a file path first'); return; }
+
     clearOutput();
     clearCurrentLine();
     renderStack([]);
@@ -309,7 +621,15 @@ end fun;
     el('evalout').classList.add('muted');
     setState('running');
     IDE.active = true;
-    callFun('start', path, source, bps).then(function (r) {
+
+    // `use` reads sibling files from disk, so flush dirty buffers before the
+    // worker parses. The main buffer is also passed by value below.
+    saveAll().then(function (saved) {
+      if (saved > 0) message('saved ' + saved + ' file(s) before run');
+      storageSet(KEY_PATH, path);
+      var source = tab.model.getValue();
+      return callFun('start', path, source, breakpointsText());
+    }).then(function (r) {
       if (!r || r.ok === false) {
         IDE.active = false;
         setState('error');
@@ -343,11 +663,13 @@ end fun;
     var text = (el('evalinput').value || '').trim();
     if (!text || IDE.state !== 'paused') return;
     IDE.evalSeq += 1;
-    var id = 'e' + IDE.evalSeq;
+    IDE.pendingEval = 'e' + IDE.evalSeq;
     el('evalout').textContent = '...';
     el('evalout').classList.remove('muted');
-    command('eval\t' + id + '\t' + text);
+    command('eval\t' + IDE.pendingEval + '\t' + text);
   }
+
+  // ------------------------------------------------------------- chrome UI
 
   function openFile() { el('file').click(); }
 
@@ -356,29 +678,17 @@ end fun;
     if (!f) return;
     var reader = new FileReader();
     reader.onload = function () {
-      IDE.editor.setValue(String(reader.result));
-      IDE.path = f.name;
-      el('path').value = IDE.path;
-      IDE.bps.set(IDE.path, IDE.bps.get(IDE.path) || new Set());
-      renderBreakpoints();
-      message('opened ' + f.name);
+      var tab = IDE.tabByPath.get(f.name) || newTab(f.name, String(reader.result));
+      IDE.suppressDirty = true;
+      tab.model.setValue(String(reader.result));
+      IDE.suppressDirty = false;
+      tab.dirty = true;
+      activateTab(tab.path);
+      renderTabs();
+      message('opened ' + f.name + ' (save to write it to the project)');
     };
     reader.readAsText(f);
     input.value = '';
-  }
-
-  function saveFile() {
-    var path = (el('path').value || 'untitled.fun').trim();
-    var blob = new Blob([IDE.editor.getValue()], { type: 'text/plain;charset=utf-8' });
-    var url = URL.createObjectURL(blob);
-    var a = document.createElement('a');
-    a.href = url;
-    a.download = basename(path);
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
-    message('downloaded ' + a.download);
   }
 
   function applyTheme(theme) {
@@ -400,16 +710,17 @@ end fun;
       if (e.key === 'Enter') { e.preventDefault(); evaluate(); }
     };
     el('open').onclick = openFile;
-    el('save').onclick = saveFile;
+    el('save').onclick = saveActive;
     el('clearout').onclick = clearOutput;
     el('file').onchange = function () { onFile(this); };
     el('theme').onclick = function () {
       applyTheme(document.body.classList.contains('light') ? 'dark' : 'light');
     };
-    el('path').onchange = function () {
-      IDE.path = (this.value || '').trim();
-      storageSet(KEY_PATH, IDE.path);
-      renderBreakpoints();
+    el('path').onkeydown = function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        openPath(this.value.trim()).catch(function (err) { message(err.message); });
+      }
     };
 
     document.addEventListener('keydown', function (e) {
@@ -422,11 +733,70 @@ end fun;
       } else if (e.key === 'F11') {
         e.preventDefault();
         if (IDE.state === 'paused') command(e.shiftKey ? 'out' : 'into');
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault(); saveActive();
       }
     });
 
     setInterval(poll, 100);
     poll();
+  }
+
+  function restoreSession() {
+    var wanted = [];
+    try {
+      var raw = storageGet(KEY_TABS);
+      if (raw) wanted = JSON.parse(raw) || [];
+    } catch (e) {}
+    var active = storageGet(KEY_PATH) || IDE.bootPath;
+    if (active && wanted.indexOf(active) < 0) wanted.unshift(active);
+
+    function restored(path, text) {
+      var tab = IDE.tabByPath.get(path);
+      if (!tab) return;
+      var stored = storageGet(textKey(path));
+      var dirty = storageGet(dirtyKey(path)) === '1';
+      var cached = dirty && stored !== null ? stored : text;
+      if (tab.model.getValue() !== cached) {
+        IDE.suppressDirty = true;
+        tab.model.setValue(cached);
+        IDE.suppressDirty = false;
+      }
+      tab.dirty = dirty;
+      persistTab(tab);
+    }
+
+    function openOne(path, done) {
+      var existing = IDE.tabByPath.get(path);
+      if (existing && existing.dirty) { done(); return; }
+      callFun('read', path).then(function (r) {
+        if (!r || r.ok === false) throw new Error((r && r.err) || 'cannot read');
+        var canonical = r.path || path;
+        var tab = IDE.tabByPath.get(path);
+        if (!tab) tab = newTab(canonical, r.text);
+        else if (canonical !== path) rekeyTab(tab, canonical);
+        restored(tab.path, r.text);
+        done();
+      }).catch(function () {
+        var stored = storageGet(textKey(path));
+        var tab = IDE.tabByPath.get(path);
+        if (!tab && stored !== null) tab = newTab(path, stored);
+        if (tab) restored(path, tab.model.getValue());
+        done();
+      });
+    }
+
+    // Restore the active buffer first, then the rest of the tab set.
+    openOne(active, function () {
+      if (IDE.tabByPath.has(active)) activateTab(active);
+      else if (IDE.tabs.length > 0) activateTab(IDE.tabs[0].path);
+      var rest = wanted.filter(function (p) {
+        return p !== active && !IDE.tabByPath.has(p);
+      });
+      rest.forEach(function (p) { openOne(p, function () {}); });
+    });
+
+    loadDir(storageGet(KEY_DIR) || '.');
   }
 
   function initEditor(monaco) {
@@ -436,9 +806,8 @@ end fun;
 
     var saved = storageGet(KEY_CONTENT);
     var theme = storageGet(KEY_THEME) === 'light' ? 'light' : 'dark';
-    IDE.path = storageGet(KEY_PATH) || el('path').value || 'src/ide2/demo.fun';
-    el('path').value = IDE.path;
-    IDE.bps.set(IDE.path, IDE.bps.get(IDE.path) || new Set());
+    IDE.bootPath = storageGet(KEY_PATH) || el('path').value || 'src/ide2/demo.fun';
+    el('path').value = IDE.bootPath;
 
     IDE.editor = monaco.editor.create(el('editor'), {
       value: saved !== null ? saved : DEFAULT_SOURCE,
@@ -460,17 +829,17 @@ end fun;
       fixedOverflowWidgets: true
     });
 
+    // The boot buffer owns the initial Monaco model; openPath() adopts it when
+    // the host returns the file, so the model is not leaked or recreated.
+    var boot = newTab(IDE.bootPath, IDE.editor.getValue(), IDE.editor.getModel());
+    IDE.path = boot.path;
+
     applyTheme(theme);
+    renderTabs();
     renderBreakpoints();
 
     IDE.editor.onDidChangeCursorPosition(function (e) {
       el('location').textContent = 'Ln ' + e.position.lineNumber + ', Col ' + e.position.column;
-    });
-    IDE.editor.onDidChangeModelContent(function () {
-      clearTimeout(IDE.saveTimer);
-      IDE.saveTimer = setTimeout(function () {
-        storageSet(KEY_CONTENT, IDE.editor.getValue());
-      }, 250);
     });
     IDE.editor.onMouseDown(function (e) {
       var t = monaco.editor.MouseTargetType;
@@ -478,7 +847,6 @@ end fun;
         toggleBreakpoint(e.target.position.lineNumber);
       }
     });
-    IDE.editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, saveFile);
     IDE.editor.focus();
 
     setState('idle');
@@ -491,7 +859,12 @@ end fun;
     IDE.run = run;
     IDE.stop = stop;
     IDE.command = command;
+    IDE.openPath = openPath;
+    IDE.activateTab = activateTab;
+    IDE.saveAll = saveAll;
     global.FunIDE = IDE;
+
+    restoreSession();
   }
 
   function start() {
