@@ -4,7 +4,7 @@
 
 [English](README.md) · **简体中文**（本文件）
 
-- 版本：**9.1.3**
+- 版本：**9.1.4**
 - 网站：<https://funlang.org>
 - 许可证：MIT，见 [LICENSE](LICENSE)
 
