@@ -100,6 +100,10 @@ when the host exits.
 - Breakpoints by clicking Monaco's glyph margin.
 - Multi-file projects: tabs, a directory browser, and host-backed open/save.
   Paths are canonical, so breakpoints match the parser's module names.
+- Selectable debug keys in the toolbar: VS Code (`F11` into, `F10` over,
+  `Shift+F11` out, `F9` breakpoint) or the legacy Win32 funide layout
+  (`F7` into, `F8` over, `F10` out, `F4` breakpoint). `F5` runs/continues and
+  `Shift+F5` stops in both. The choice persists in `localStorage`.
 - Current line highlight, call stack (click a frame to open its file), output
   pane, expression evaluation while paused.
 - Breakpoints can be toggled while the script is paused or running.

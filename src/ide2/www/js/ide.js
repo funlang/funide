@@ -45,7 +45,21 @@ end fun;
   var KEY_TABS = 'fun-ide2:tabs';
   var KEY_DIR = 'fun-ide2:dir';
   var KEY_THEME = 'fun-ide2:theme';
+  var KEY_KEYMAP = 'fun-ide2:keymap';
   var KEY_CONTENT = 'fun-ide2:content';   // legacy single-buffer key
+
+  // Debug-only layouts. The legacy Win32 funide used the Delphi scheme:
+  // F7/F8/F10 for into/over/out and F4 for a breakpoint.
+  var KEYMAPS = {
+    vscode: {
+      run: 'F5', stop: 'shift+F5',
+      into: 'F11', over: 'F10', out: 'shift+F11', bp: 'F9'
+    },
+    funide: {
+      run: 'F5', stop: 'shift+F5',
+      into: 'F7', over: 'F8', out: 'F10', bp: 'F4'
+    }
+  };
 
   var IDE = {
     editor: null,
@@ -63,6 +77,7 @@ end fun;
     polling: false,
     timer: null,
     bootPath: '',
+    keymap: 'vscode',
     suppressDirty: false
   };
 
@@ -109,6 +124,46 @@ end fun;
     return last === '/' || last === '\\' ? dir + name : dir + '/' + name;
   }
 
+  function currentKeys() {
+    return KEYMAPS[IDE.keymap] || KEYMAPS.vscode;
+  }
+
+  function keyLabel(combo) {
+    return combo.replace('ctrl+', 'Ctrl+').replace('alt+', 'Alt+')
+      .replace('shift+', 'Shift+');
+  }
+
+  function comboOf(e) {
+    var k = e.key;
+    if (!k) return '';
+    if (k.length === 1) k = k.toUpperCase();
+    var parts = [];
+    if (e.ctrlKey || e.metaKey) parts.push('ctrl');
+    if (e.altKey) parts.push('alt');
+    if (e.shiftKey) parts.push('shift');
+    parts.push(k);
+    return parts.join('+');
+  }
+
+  function updateKeyHints() {
+    var keys = currentKeys();
+    var runBtn = el('run');
+    var paused = IDE.state === 'paused';
+    runBtn.title = (paused ? 'Continue (' : 'Run (') + keyLabel(keys.run) + ')';
+    el('stop').title = 'Stop (' + keyLabel(keys.stop) + ')';
+    el('into').title = 'Step Into (' + keyLabel(keys.into) + ')';
+    el('over').title = 'Step Over (' + keyLabel(keys.over) + ')';
+    el('out').title = 'Step Out (' + keyLabel(keys.out) + ')';
+  }
+
+  function applyKeymap(name) {
+    IDE.keymap = KEYMAPS[name] ? name : 'vscode';
+    storageSet(KEY_KEYMAP, IDE.keymap);
+    var sel = el('keys');
+    if (sel) sel.value = IDE.keymap;
+    updateKeyHints();
+  }
+
   function setState(st) {
     IDE.state = st;
     var s = el('state');
@@ -128,6 +183,7 @@ end fun;
     el('evalinput').disabled = !paused;
     if (!live && st !== 'paused') IDE.active = false;
     if (st === 'paused') IDE.active = true;
+    updateKeyHints();
   }
 
   function clearOutput() { el('output').textContent = ''; }
@@ -345,6 +401,12 @@ end fun;
       callFun('bp', tab.path, line, tab.bps.has(line) ? 1 : 0).catch(function () {});
     }
     message((tab.bps.has(line) ? 'Breakpoint ' : 'Removed breakpoint ') + line);
+  }
+
+  function toggleBreakpointAtCursor() {
+    if (!IDE.editor || !activeTab()) return;
+    var pos = IDE.editor.getPosition();
+    if (pos) toggleBreakpoint(pos.lineNumber);
   }
 
   function breakpointsText() {
@@ -722,18 +784,33 @@ end fun;
         openPath(this.value.trim()).catch(function (err) { message(err.message); });
       }
     };
+    el('keys').onchange = function () {
+      applyKeymap(this.value);
+      message('debug keys: ' + this.options[this.selectedIndex].text);
+    };
 
     document.addEventListener('keydown', function (e) {
-      if (e.key === 'F5') {
+      var combo = comboOf(e);
+      var keys = currentKeys();
+      if (combo === keys.run) {
         e.preventDefault();
-        if (e.shiftKey) stop();
-        else runOrContinue();
-      } else if (e.key === 'F10') {
-        e.preventDefault(); if (IDE.state === 'paused') command('over');
-      } else if (e.key === 'F11') {
+        runOrContinue();
+      } else if (combo === keys.stop) {
         e.preventDefault();
-        if (IDE.state === 'paused') command(e.shiftKey ? 'out' : 'into');
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        stop();
+      } else if (combo === keys.into) {
+        e.preventDefault();
+        if (IDE.state === 'paused') command('into');
+      } else if (combo === keys.over) {
+        e.preventDefault();
+        if (IDE.state === 'paused') command('over');
+      } else if (combo === keys.out) {
+        e.preventDefault();
+        if (IDE.state === 'paused') command('out');
+      } else if (combo === keys.bp) {
+        e.preventDefault();
+        toggleBreakpointAtCursor();
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !e.shiftKey) {
         e.preventDefault(); saveActive();
       }
     });
@@ -851,6 +928,7 @@ end fun;
 
     setState('idle');
     bindUI();
+    applyKeymap(storageGet(KEY_KEYMAP) || 'vscode');
     el('bridge').textContent = 'bridge: connected';
 
     // Small automation hook: useful for headless smoke tests and for poking

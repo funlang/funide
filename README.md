@@ -161,10 +161,10 @@ The IDE is Windows/VCL only, so there is no Linux or Free Pascal target.
 ## Cross-platform IDE2
 
 `src/ide2` is the new IDE: a Monaco page served through fun-ui's `Ui2Proxy`,
-with breakpoints, stepping and expression evaluation handled by a Fun worker
-thread. It needs an interpreter built with `-dIDE2`, which the regular Fun
-release does not ship. The Fun revision is pinned in
-[`src/ide2/fun-ref.txt`](src/ide2/fun-ref.txt):
+with breakpoints, stepping, expression evaluation and selectable VS Code or
+legacy funide debug keys, all handled by a Fun worker thread. It needs an
+interpreter built with `-dIDE2`, which the regular Fun release does not ship.
+The Fun revision is pinned in [`src/ide2/fun-ref.txt`](src/ide2/fun-ref.txt):
 
 ```text
 <workspace>/fun       # checked out at that revision

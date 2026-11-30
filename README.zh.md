@@ -154,8 +154,9 @@ IDE 仅支持 Windows/VCL，因此没有 Linux 或 Free Pascal 目标。
 ## 跨平台 IDE2
 
 `src/ide2` 是新版 IDE：Monaco 页面通过 fun-ui 的 `Ui2Proxy` 提供，断点、单步
-和表达式求值由 Fun 工作线程处理。它需要带 `-dIDE2` 的解释器，Fun 的常规
-发行版并不包含。Fun 版本固定在本仓库的
+和表达式求值由 Fun 工作线程处理，调试快捷键可在 VS Code 与旧版 funide
+两种布局之间切换。它需要带 `-dIDE2` 的解释器，Fun 的常规发行版并不
+包含。Fun 版本固定在本仓库的
 [`src/ide2/fun-ref.txt`](src/ide2/fun-ref.txt)：
 
 ```text
