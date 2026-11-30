@@ -77,6 +77,18 @@ jobs:
           FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
         run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step.fun
 
+      - name: IDE2 recursion step test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step-recursion.fun
+
+      - name: IDE2 multi-file test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-multifile.fun
+
       - name: Print the debugger version
         env:
           FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
@@ -132,6 +144,18 @@ jobs:
         env:
           FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
         run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step.fun
+
+      - name: IDE2 recursion step test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-step-recursion.fun
+
+      - name: IDE2 multi-file test
+        working-directory: funide
+        env:
+          FUN_PATH: ${{ steps.fun.outputs.fun_root }}/lib
+        run: ${{ steps.fun.outputs.funcmd }} src/ide2/test-multifile.fun
 
   static:
     name: static

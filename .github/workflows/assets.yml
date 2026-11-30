@@ -227,6 +227,8 @@ jobs:
           set -eu
           "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-headless.fun
           "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step-recursion.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-multifile.fun
 
       - name: Package the asset
         run: |
@@ -355,6 +357,8 @@ jobs:
           set -eu
           "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-headless.fun
           "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-step-recursion.fun
+          "$GITHUB_WORKSPACE/fun/fun/funcmd-ide2" src/ide2/test-multifile.fun
 
       - name: Package the asset
         run: |
@@ -438,6 +442,8 @@ jobs:
           set -eu
           "${{ steps.fun.outputs.funcmd }}" src/ide2/test-headless.fun
           "${{ steps.fun.outputs.funcmd }}" src/ide2/test-step.fun
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-step-recursion.fun
+          "${{ steps.fun.outputs.funcmd }}" src/ide2/test-multifile.fun
 
       - name: Package the asset
         run: |

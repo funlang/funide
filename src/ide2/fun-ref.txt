@@ -8,4 +8,4 @@
 # The revision must be on a branch or tag that is pushed to GitHub and must
 # contain src/prj/fun/make-linux-x86_64-ide2.sh. Bump it when a Fun release
 # contains the IDE2 build mode, preferably to a v* tag instead of a raw SHA.
-v9.5.8
+8f9aacbf6f6ae36c57130323e83da0865c106187

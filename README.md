@@ -220,9 +220,8 @@ does not need an FPC toolchain. On Windows the page runs through fun-ui's
 
 - `.github/workflows/ci.yml` builds `funcmd-ide2` on Linux (x86_64 and arm64)
   and macOS (arm64 and Intel) from the pinned Fun revision and runs the
-  original debugger smoke tests (`test-headless.fun`, `test-step.fun`). The
-  recursion Step Over and multi-file tests run locally; add them to the CI job
-  together with the next Fun revision bump. A separate job checks the page
+  debugger smoke tests (`test-headless.fun`, `test-step.fun`, the recursion
+  Step Over case and a `use` module breakpoint). A separate job checks the page
   JavaScript and the vendored Monaco/z-data assets without needing Fun.
 - Pushing an annotated `v*` tag runs `.github/workflows/release.yml`, which
   creates the release from the tag annotation and attaches
