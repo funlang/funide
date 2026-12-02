@@ -186,6 +186,10 @@ repository:
 
   operators:
     patterns:
+      # Echo operator: `?. exp` (member access `obj?.name` is matched by
+      # #member-access first, so only the statement form reaches this rule).
+      - name: keyword.operator.fun
+        match: '\?\.'
       # Dot-operator form: .<opchars>  (e.g. ?., .#, .x, .foo)
       - name: keyword.operator.fun
         match: '\.(?=[~!#%^&*\-+\\|=<>?/])[~!#%^&*\-+\\|=<>?/]*'
