@@ -12,6 +12,8 @@
 #   Identifiers : start [$ _ @ A-Z a-z], continue [$_@A-Za-z0-9]
 #   Numbers     : 123 | 1.5 | .5 | 1e-3 | 0x1F | 0b101
 #   Strings     : '...' "..." `...`  (doubled quote escapes, e.g. 'it''s')
+#   Blocks      : if cond { ... } / while cond { ... } / for ... { ... }
+#                 (the matching '}' closes the innermost brace block)
 #   Time        : @"..." @'...' @`...`
 #   Regex       : /.../flags  %...%flags  $"..."flags
 #   Comments    : #  line comment   //  line comment   #* ... #  block comment
@@ -29,6 +31,7 @@ patterns:
   - include: '#comments'
   - include: '#regex'
   - include: '#strings'
+  - include: '#blocks'
   - include: '#numbers'
   - include: '#member-access'
   - include: '#constants'
@@ -109,6 +112,32 @@ repository:
           - name: constant.character.escape.fun
             match: '``'
 
+  # Brace-delimited blocks.  `if exp {` opens a block that the shared `}`
+  # rule closes (see yacc.y: `_if Exp "{"` and `| "}"`); lambdas such as
+  # `(a, b) { ... }` use the same braces.  Include '#blocks' again so nested
+  # blocks keep their own begin/end pair instead of swallowing the outer one.
+  blocks:
+    patterns:
+      - name: meta.block.fun
+        begin: '\{'
+        end: '\}'
+        beginCaptures:
+          '0': { name: punctuation.section.block.begin.fun }
+        endCaptures:
+          '0': { name: punctuation.section.block.end.fun }
+        patterns:
+          - include: '#blocks'
+          - include: '#comments'
+          - include: '#regex'
+          - include: '#strings'
+          - include: '#numbers'
+          - include: '#member-access'
+          - include: '#constants'
+          - include: '#language-variables'
+          - include: '#keywords'
+          - include: '#operators'
+          - include: '#identifiers'
+
   # Time literal '@...' "@..." @`...` is handled naturally as the lone '@'
   # variable followed by a quoted string (see #language-variables + #strings).
 
@@ -166,9 +195,9 @@ repository:
       # Single-char operators
       - name: keyword.operator.fun
         match: '[-+*/^<>=&|]'
-      # Punctuation
+      # Punctuation (braces are scoped by #blocks)
       - name: punctuation.other.fun
-        match: '[()\[\]{};:,.?]'
+        match: '[()\[\];:,.?]'
 
   identifiers:
     patterns:
