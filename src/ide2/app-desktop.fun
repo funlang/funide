@@ -27,7 +27,8 @@ else
 end if;
 form.requireWebview = true;                // fail loudly instead of a browser
 form.SetTitle('Fun IDE2');
-form.SetSize(1280, 800);
+form.SetSize(800, 480);                    // compact default for screenshots
+form.SetIcon('src/ide2/www/icon.png');     // Fun logo for the window/taskbar
 
 var port = form.Start();
 ?. 'Fun IDE2 (native webview): ' & form.Url() & ' native=' & form.Native();

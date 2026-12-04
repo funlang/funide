@@ -25,6 +25,8 @@ src/ide2/
     css/ide.css        layout and decorations
     js/ide.js          Monaco setup, breakpoints, event polling
     js/languages.js    Fun / FD / z-data Monarch grammars (vendored)
+    icon.png           Fun logo used as the native window icon
+    favicon.ico        browser tab icon (plus PNG and Apple touch sizes)
     vendor/            Monaco 0.31.1 and z-data (vendored, MIT)
 ```
 
@@ -92,7 +94,9 @@ desktop host:
 It binds a fixed port (7802) and sets `requireWebview = true`, so a missing
 host library is an error instead of a silent browser fallback. On Linux it
 loads `libui2webkitgtk.so`, on macOS `libui2wkwebview.dylib`. The window closes
-when the host exits.
+when the host exits. It defaults to a compact 800x480 window and uses the Fun
+logo for the window/taskbar icon; the same icon is served as the browser
+favicon by `app.fun`.
 
 ## What works
 
