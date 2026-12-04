@@ -12,6 +12,9 @@
   --ok: #4ec9b0;
   --warn: #dcdcaa;
   --bad: #f48771;
+  --debug-line: #ffcc00;
+  --debug-line-bg: rgba(255, 210, 0, 0.22);
+  --debug-gutter-bg: rgba(255, 210, 0, 0.42);
 }
 
 * { box-sizing: border-box; }
@@ -45,6 +48,9 @@ body.light {
   --ok: #0a7a5a;
   --warn: #7a6a00;
   --bad: #b00020;
+  --debug-line: #b45309;
+  --debug-line-bg: rgba(255, 193, 7, 0.24);
+  --debug-gutter-bg: rgba(255, 193, 7, 0.46);
 }
 
 .toolbar {
@@ -360,11 +366,29 @@ body.resizing-x, body.resizing-x * { cursor: col-resize !important; }
   border-radius: 50%;
   background: #e51400;
 }
-.current-line {
-  background: rgba(255, 210, 0, 0.12);
+.debug-current-line {
+  background: var(--debug-line-bg);
+  border-left: 3px solid var(--debug-line);
+  box-sizing: border-box;
+}
+/* marginClassName renders a full-height overlay in the line-number gutter. */
+.margin-view-overlays .cmdr.current-line-gutter {
+  background: var(--debug-gutter-bg);
+  border-left: 3px solid var(--debug-line);
+  box-sizing: border-box;
+  pointer-events: none;
+}
+/* Color the line number itself when the browser supports :has(). */
+.margin-view-overlays > div:has(> .current-line-gutter) > .line-numbers {
+  color: var(--debug-line);
+  font-weight: 700;
+}
+.margin-view-overlays .cgmr.current-arrow {
+  background: var(--debug-gutter-bg);
 }
 .current-arrow::before {
   content: "▶";
-  color: #ffcc00;
-  font-size: 10px;
+  color: var(--debug-line);
+  font-size: 12px;
+  text-shadow: 0 0 4px var(--debug-line);
 }

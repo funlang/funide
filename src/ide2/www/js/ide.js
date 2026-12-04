@@ -543,7 +543,8 @@ end fun;
       range: new IDE.monaco.Range(IDE.curLine, 1, IDE.curLine, 1),
       options: {
         isWholeLine: true,
-        className: 'current-line',
+        className: 'debug-current-line',
+        marginClassName: 'current-line-gutter',
         glyphMarginClassName: 'current-arrow'
       }
     }]);
