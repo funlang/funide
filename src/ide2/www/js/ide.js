@@ -46,7 +46,20 @@ end fun;
   var KEY_DIR = 'fun-ide2:dir';
   var KEY_THEME = 'fun-ide2:theme';
   var KEY_KEYMAP = 'fun-ide2:keymap';
+  var KEY_SIDE_W = 'fun-ide2:side-width';
+  var KEY_OUTPUT_H = 'fun-ide2:output-height';
+  var KEY_FILES_H = 'fun-ide2:files-height';
+  var KEY_STACK_H = 'fun-ide2:stack-height';
   var KEY_CONTENT = 'fun-ide2:content';   // legacy single-buffer key
+
+  // Resizable panes. Each entry maps a size to a CSS variable and a
+  // localStorage key so a drag survives a reload.
+  var LAYOUT = {
+    side:   { key: KEY_SIDE_W,   css: '--side-w' },
+    output: { key: KEY_OUTPUT_H, css: '--output-h' },
+    files:  { key: KEY_FILES_H,  css: '--files-h' },
+    stack:  { key: KEY_STACK_H,  css: '--stack-h' }
+  };
 
   // Debug-only layouts. The legacy Win32 funide used the Delphi scheme:
   // F7/F8/F10 for into/over/out and F4 for a breakpoint.
@@ -85,6 +98,164 @@ end fun;
   function storageGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function storageSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
   function storageDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
+
+  function clamp(n, lo, hi) {
+    return hi < lo ? lo : Math.max(lo, Math.min(hi, n));
+  }
+
+  function layoutPx(kind) {
+    var n = parseInt(storageGet(LAYOUT[kind].key), 10);
+    return isFinite(n) && n > 0 ? n : null;
+  }
+
+  function layoutApply(kind, px) {
+    px = Math.round(px);
+    document.documentElement.style.setProperty(LAYOUT[kind].css, px + 'px');
+    return px;
+  }
+
+  function layoutSave(kind, px) {
+    storageSet(LAYOUT[kind].key, String(Math.round(px)));
+  }
+
+  function layoutReset(kind) {
+    document.documentElement.style.removeProperty(LAYOUT[kind].css);
+    storageDel(LAYOUT[kind].key);
+  }
+
+  function restoreLayout() {
+    var viewportW = el('workspace').clientWidth || window.innerWidth;
+    var viewportH = document.body.clientHeight || window.innerHeight;
+    Object.keys(LAYOUT).forEach(function (kind) {
+      var px = layoutPx(kind);
+      if (px === null) return;
+      if (kind === 'side') px = clamp(px, 180, Math.max(180, viewportW - 240));
+      if (kind === 'output') px = clamp(px, 70, Math.max(70, viewportH - 250));
+      layoutApply(kind, px);
+    });
+  }
+
+  // Shared pointer/keyboard driver for a splitter.
+  //   pos(e)        current pointer coordinate
+  //   size()        current pixel size of the pane being resized
+  //   next(sz, d)   new size from the pointer delta
+  //   apply(px)     set the CSS variable and return the rounded size
+  //   save(px)      persist the size
+  //   reset()       restore the CSS default
+  function bindSplit(handle, opts) {
+    if (!handle) return;
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      var startPos = opts.pos(e);
+      var startSize = opts.size();
+      var last = startSize;
+      var moved = false;
+      try { handle.setPointerCapture(e.pointerId); } catch (_) {}
+      handle.classList.add('dragging');
+      document.body.classList.add('resizing',
+        opts.axis === 'x' ? 'resizing-x' : 'resizing-y');
+
+      function move(ev) {
+        moved = true;
+        last = opts.apply(opts.next(startSize, opts.pos(ev) - startPos));
+      }
+      function end() {
+        handle.removeEventListener('pointermove', move);
+        try {
+          if (handle.hasPointerCapture(e.pointerId)) {
+            handle.releasePointerCapture(e.pointerId);
+          }
+        } catch (_) {}
+        handle.classList.remove('dragging');
+        document.body.classList.remove('resizing', 'resizing-x', 'resizing-y');
+        if (moved) opts.save(last);
+      }
+      handle.addEventListener('pointermove', move);
+      handle.addEventListener('pointerup', end, { once: true });
+      handle.addEventListener('pointercancel', end, { once: true });
+    });
+
+    handle.addEventListener('dblclick', function (e) {
+      e.preventDefault();
+      opts.reset();
+    });
+    handle.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === 'Home') {
+        e.preventDefault();
+        opts.reset();
+        return;
+      }
+      var d = 0;
+      if (opts.axis === 'x' && e.key === 'ArrowLeft') d = -16;
+      if (opts.axis === 'x' && e.key === 'ArrowRight') d = 16;
+      if (opts.axis === 'y' && e.key === 'ArrowUp') d = -16;
+      if (opts.axis === 'y' && e.key === 'ArrowDown') d = 16;
+      if (!d) return;
+      e.preventDefault();
+      var px = opts.apply(opts.next(opts.size(), d));
+      opts.save(px);
+    });
+  }
+
+  function bindSplitters() {
+    var work = el('workspace');
+    var side = el('sidepane');
+    var files = el('filespanel');
+    var stack = el('stackpanel');
+    var output = el('outputpane');
+
+    bindSplit(el('sidesplit'), {
+      axis: 'x',
+      pos: function (e) { return e.clientX; },
+      size: function () { return side.getBoundingClientRect().width; },
+      next: function (sz, d) {
+        return clamp(sz - d, 180, Math.max(180, work.clientWidth - 240));
+      },
+      apply: function (px) { return layoutApply('side', px); },
+      save: function (px) { layoutSave('side', px); },
+      reset: function () { layoutReset('side'); }
+    });
+
+    bindSplit(el('outputsplit'), {
+      axis: 'y',
+      pos: function (e) { return e.clientY; },
+      size: function () { return output.getBoundingClientRect().height; },
+      next: function (sz, d) {
+        var max = Math.max(70, document.body.clientHeight - 250);
+        return clamp(sz - d, 70, max);
+      },
+      apply: function (px) { return layoutApply('output', px); },
+      save: function (px) { layoutSave('output', px); },
+      reset: function () { layoutReset('output'); }
+    });
+
+    bindSplit(el('filessplit'), {
+      axis: 'y',
+      pos: function (e) { return e.clientY; },
+      size: function () { return files.getBoundingClientRect().height; },
+      next: function (sz, d) {
+        var max = Math.max(60, side.clientHeight - stack.offsetHeight - 90);
+        return clamp(sz + d, 60, max);
+      },
+      apply: function (px) { return layoutApply('files', px); },
+      save: function (px) { layoutSave('files', px); },
+      reset: function () { layoutReset('files'); }
+    });
+
+    bindSplit(el('stacksplit'), {
+      axis: 'y',
+      pos: function (e) { return e.clientY; },
+      size: function () { return stack.getBoundingClientRect().height; },
+      next: function (sz, d) {
+        var max = Math.max(60, side.clientHeight - files.offsetHeight - 90);
+        return clamp(sz + d, 60, max);
+      },
+      apply: function (px) { return layoutApply('stack', px); },
+      save: function (px) { layoutSave('stack', px); },
+      reset: function () { layoutReset('stack'); }
+    });
+  }
 
   function textKey(p) { return 'fun-ide2:file:' + p; }
   function dirtyKey(p) { return 'fun-ide2:dirty:' + p; }
@@ -762,6 +933,7 @@ end fun;
   }
 
   function bindUI() {
+    bindSplitters();
     el('run').onclick = runOrContinue;
     el('stop').onclick = stop;
     el('into').onclick = function () { command('into'); };
@@ -950,6 +1122,7 @@ end fun;
       el('bridge').textContent = 'grammar script missing';
       return;
     }
+    restoreLayout();
     require.config({ paths: { vs: '/vendor/monaco/vs' } });
     require(['vs/editor/editor.main'], function () {
       initEditor(monaco);

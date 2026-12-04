@@ -110,6 +110,9 @@ favicon by `app.fun`.
   `Shift+F5` stops in both. The choice persists in `localStorage`.
 - Current line highlight, call stack (click a frame to open its file), output
   pane, expression evaluation while paused.
+- Resizable panes: drag the side-pane edge, the Files and Call stack dividers,
+  or the Output top edge. Sizes persist in `localStorage`; double-click a
+  divider (or focus it and press Enter) to restore the default.
 - Breakpoints can be toggled while the script is paused or running.
 - Dirty buffers are written before Run, because `use` reads sibling files from
   disk. Editor content, tabs and theme persist in `localStorage`.

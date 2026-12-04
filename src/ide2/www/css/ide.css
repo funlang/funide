@@ -27,7 +27,7 @@ html, body {
 
 body {
   display: grid;
-  grid-template-rows: auto 1fr 180px auto;
+  grid-template-rows: auto 1fr var(--output-h, 180px) auto;
   height: 100vh;
 }
 
@@ -131,7 +131,7 @@ button.icon svg { width: 16px; height: 16px; display: block; }
 
 .workspace {
   display: grid;
-  grid-template-columns: 1fr 320px;
+  grid-template-columns: minmax(0, 1fr) var(--side-w, 320px);
   min-height: 0;
 }
 
@@ -182,9 +182,11 @@ button.icon svg { width: 16px; height: 16px; display: block; }
 .tab .close:hover { color: var(--bad); background: transparent; }
 
 .side-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--panel);
 }
@@ -194,8 +196,9 @@ button.icon svg { width: 16px; height: 16px; display: block; }
   min-height: 0;
   border-bottom: 1px solid var(--border);
 }
-.panel.grow { flex: 1; }
-.panel.files { flex: 0 1 42%; min-height: 80px; }
+.panel.grow { flex: 1 1 0; min-height: 80px; }
+.panel.files { flex: 0 1 var(--files-h, 42%); min-height: 60px; }
+.panel.stack-panel { flex: 0 1 var(--stack-h, auto); min-height: 60px; }
 .filelist {
   flex: 1 1 auto;
   min-height: 0;
@@ -270,12 +273,47 @@ button.icon svg { width: 16px; height: 16px; display: block; }
 }
 
 .output-pane {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-height: 0;
   border-top: 1px solid var(--border);
   background: var(--bg);
 }
+
+/* Panel splitters. The output and side handles sit over the pane border; the
+   two in the side pane are ordinary flex rows between panels. */
+.splitter {
+  position: absolute;
+  z-index: 6;
+  background: transparent;
+  touch-action: none;
+}
+.splitter-h { top: -4px; left: 0; right: 0; height: 8px; cursor: row-resize; }
+.splitter-v { top: 0; bottom: 0; left: -4px; width: 8px; cursor: col-resize; }
+.splitter:hover, .splitter:focus-visible,
+.splitter.dragging { background: var(--accent); opacity: 0.5; outline: 0; }
+.panel-split {
+  flex: 0 0 5px;
+  cursor: row-resize;
+  touch-action: none;
+}
+.panel-split::after {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 2px;
+  margin: 1px auto 0;
+  border-radius: 1px;
+  background: var(--border);
+}
+.panel-split:hover, .panel-split:focus-visible,
+.panel-split.dragging { background: var(--accent); opacity: 0.5; outline: 0; }
+.panel-split:hover::after, .panel-split:focus-visible::after,
+.panel-split.dragging::after { background: var(--accent); }
+body.resizing { user-select: none; }
+body.resizing-y, body.resizing-y * { cursor: row-resize !important; }
+body.resizing-x, body.resizing-x * { cursor: col-resize !important; }
 .panelhead {
   display: flex;
   align-items: center;

@@ -75,22 +75,31 @@
     <span id="message" class="message"></span>
   </header>
 
-  <main class="workspace">
+  <main id="workspace" class="workspace">
     <section class="editor-pane">
       <div id="tabs" class="tabs"></div>
       <div id="editor"></div>
     </section>
 
-    <aside class="side-pane">
-      <section class="panel files">
+    <aside id="sidepane" class="side-pane">
+      <div id="sidesplit" class="splitter splitter-v" role="separator"
+           aria-orientation="vertical" aria-label="Resize side panels"
+           tabindex="0" title="Drag to resize side panels; double-click to reset"></div>
+      <section id="filespanel" class="panel files">
         <h2>Files <span id="dir" class="dir"></span></h2>
         <div id="filelist" class="filelist"><div class="muted">loading...</div></div>
       </section>
-      <section class="panel">
+      <div id="filessplit" class="panel-split" role="separator"
+           aria-orientation="horizontal" aria-label="Resize Files panel"
+           tabindex="0" title="Drag to resize Files; double-click to reset"></div>
+      <section id="stackpanel" class="panel stack-panel">
         <h2>Call stack</h2>
         <div id="stack" class="stack"><div class="muted">not running</div></div>
       </section>
-      <section class="panel grow">
+      <div id="stacksplit" class="panel-split" role="separator"
+           aria-orientation="horizontal" aria-label="Resize Call stack panel"
+           tabindex="0" title="Drag to resize Call stack; double-click to reset"></div>
+      <section id="evalpanel" class="panel grow">
         <h2>Evaluate</h2>
         <div class="evalrow">
           <input id="evalinput" type="text" spellcheck="false" placeholder="expression, e.g. s + i">
@@ -101,7 +110,10 @@
     </aside>
   </main>
 
-  <section class="output-pane">
+  <section id="outputpane" class="output-pane">
+    <div id="outputsplit" class="splitter splitter-h" role="separator"
+         aria-orientation="horizontal" aria-label="Resize output pane"
+         tabindex="0" title="Drag to resize Output; double-click to reset"></div>
     <div class="panelhead">
       <h2>Output</h2>
       <button id="clearout" class="small">Clear</button>
