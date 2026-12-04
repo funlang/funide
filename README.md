@@ -15,6 +15,23 @@ The Fun language itself (interpreter, parser, runtime
 library, regex) is **not** duplicated here; it is compiled from the neighbouring
 [`fun`](https://github.com/Funlang/fun) project, which is released separately.
 
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/funide-windows.png" alt="Legacy funide on Windows: the Delphi/VCL IDE with a syntax-highlighted editor, breakpoint gutter, file tree, watch pane and output pane" width="100%">
+      <br>
+      <sub><b>Windows</b> · legacy funide (Delphi/VCL), shipped in <a href="https://www.funlang.org/down/fun.zip">fun.zip</a></sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/funide2.png" alt="Fun IDE2 on Linux: the Monaco editor paused on a breakpoint, with files, call stack and evaluate panes, and the status bar showing bridge: connected" width="100%">
+      <br>
+      <sub><b>Linux · macOS · Windows</b> · IDE2 (Monaco + Fun debugger bridge), built from <a href="src/ide2">src/ide2</a></sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## Contents
@@ -38,6 +55,8 @@ library, regex) is **not** duplicated here; it is compiled from the neighbouring
 
 ```text
 funide/
+├── docs/
+│   └── images/               # README screenshots
 ├── src/
 │   ├── ide/                  # IDE units (funide.exe)
 │   ├── ide2/                 # cross-platform Monaco IDE + debugger bridge

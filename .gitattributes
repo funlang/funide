@@ -33,3 +33,4 @@
 *.ico   binary
 *.obj   binary
 *.dcu   binary
+*.png   binary

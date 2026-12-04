@@ -13,6 +13,23 @@
 Fun 语言本体（解释器、解析器、运行时库、正则引擎）在此**不做副本**，它直接
 编译自相邻的 [`fun`](https://github.com/Funlang/fun) 项目，两者分开开源。
 
+## 截图
+
+<table>
+  <tr>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/funide-windows.png" alt="Windows 上的旧版 funide：Delphi/VCL 主窗口，带语法高亮的编辑器、断点槽、文件树、监视窗和输出窗" width="100%">
+      <br>
+      <sub><b>Windows</b> · 旧版 funide（Delphi/VCL），随 <a href="https://www.funlang.org/down/fun.zip">fun.zip</a> 发布</sub>
+    </td>
+    <td width="50%" align="center" valign="top">
+      <img src="docs/images/funide2.png" alt="Linux 上的 Fun IDE2：Monaco 编辑器停在断点处，右侧是文件、调用栈和求值窗，状态栏显示 bridge: connected" width="100%">
+      <br>
+      <sub><b>Linux · macOS · Windows</b> · IDE2（Monaco + Fun 调试桥），由 <a href="src/ide2">src/ide2</a> 构建</sub>
+    </td>
+  </tr>
+</table>
+
 ---
 
 ## 目录内容
@@ -35,6 +52,8 @@ Fun 语言本体（解释器、解析器、运行时库、正则引擎）在此*
 
 ```text
 funide/
+├── docs/
+│   └── images/               # README 截图
 ├── src/
 │   ├── ide/                  # IDE 单元（funide.exe）
 │   ├── ide2/                 # 跨平台 Monaco IDE 与调试桥
